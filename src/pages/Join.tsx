@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { Logo } from '../components/ui'
+import { Logo, burst } from '../components/ui'
 
 type Preview = { id: string; name: string; currency: string; member_count: number }
 
@@ -25,6 +25,7 @@ export default function Join() {
     const { data, error } = await supabase.rpc('join_group', { code })
     setBusy(false)
     if (error) return setErr(error.message)
+    burst()
     nav(`/g/${data}`, { replace: true })
   }
 
@@ -44,8 +45,8 @@ export default function Join() {
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
       <div className="rise overflow-hidden rounded-[2rem] bg-white shadow-2xl shadow-slate-900/10 ring-1 ring-slate-900/5">
-        <div className="bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 px-6 pb-8 pt-8 text-center text-white">
-          <Logo size={56} />
+        <div className="hero-anim bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 px-6 pb-8 pt-8 text-center text-white">
+          <Logo size={56} float />
           <p className="mt-4 text-sm text-white/80">You're invited to join</p>
           <h1 className="text-3xl font-extrabold tracking-tight">{preview.name}</h1>
           <p className="mt-1 text-sm text-white/80">{preview.member_count} member{preview.member_count === 1 ? '' : 's'} · {preview.currency}</p>

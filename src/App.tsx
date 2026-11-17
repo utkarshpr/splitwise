@@ -1,5 +1,7 @@
 import { useEffect, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { ToastHost } from './components/ui'
 import { useAuth } from './lib/auth'
 import { configured } from './lib/supabase'
 import { flushQueue } from './lib/queue'
@@ -17,7 +19,16 @@ function RequireAuth({ children }: { children: ReactElement }) {
   return children
 }
 
+function Page({ children }: { children: ReactElement }) {
+  return (
+    <motion.div initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
+      {children}
+    </motion.div>
+  )
+}
+
 export default function App() {
+  const location = useLocation()
   useEffect(() => {
     flushQueue()
     window.addEventListener('online', flushQueue)
@@ -36,13 +47,18 @@ export default function App() {
     )
 
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/join/:code" element={<Join />} />
-      <Route path="/" element={<RequireAuth><Groups /></RequireAuth>} />
-      <Route path="/g/:id" element={<RequireAuth><GroupPage /></RequireAuth>} />
-      <Route path="/g/:id/add" element={<RequireAuth><AddExpense /></RequireAuth>} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <ToastHost />
+      <AnimatePresence mode="wait" initial={false}>
+        <Routes location={location} key={location.pathname}>
+          <Route path="/login" element={<Page><Login /></Page>} />
+          <Route path="/join/:code" element={<Page><Join /></Page>} />
+          <Route path="/" element={<RequireAuth><Page><Groups /></Page></RequireAuth>} />
+          <Route path="/g/:id" element={<RequireAuth><Page><GroupPage /></Page></RequireAuth>} />
+          <Route path="/g/:id/add" element={<RequireAuth><Page><AddExpense /></Page></RequireAuth>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AnimatePresence>
+    </>
   )
 }

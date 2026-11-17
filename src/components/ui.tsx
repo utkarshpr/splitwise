@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, animate, motion } from 'motion/react'
+
 const PAIRS = [
   ['#10b981', '#06b6d4'], ['#6366f1', '#a855f7'], ['#f59e0b', '#ef4444'], ['#ec4899', '#f43f5e'],
   ['#0ea5e9', '#6366f1'], ['#84cc16', '#10b981'], ['#f97316', '#eab308'], ['#14b8a6', '#3b82f6'],
@@ -39,9 +42,9 @@ export function CatIcon({ category, size = 44 }: { category: string; size?: numb
   )
 }
 
-export function Logo({ size = 56 }: { size?: number }) {
+export function Logo({ size = 56, float = false }: { size?: number; float?: boolean }) {
   return (
-    <span className="inline-flex items-center justify-center rounded-[28%] bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white shadow-xl shadow-emerald-500/30" style={{ width: size, height: size, fontSize: size * 0.55, fontWeight: 800 }}>
+    <span className={`${float ? 'logo-float ' : ''}inline-flex items-center justify-center rounded-[28%] bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white shadow-xl shadow-emerald-500/30`} style={{ width: size, height: size, fontSize: size * 0.55, fontWeight: 800 }}>
       ₹
     </span>
   )
@@ -57,3 +60,58 @@ export const Icon = {
   users: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM21 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" /></svg>,
   plus: <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>,
 }
+
+export function AnimatedNumber({ value, format }: { value: number; format: (n: number) => string }) {
+  const [v, setV] = useState(0)
+  const prev = useRef(0)
+  useEffect(() => {
+    const c = animate(prev.current, value, { duration: 0.9, ease: [0.16, 1, 0.3, 1], onUpdate: (x) => setV(x) })
+    prev.current = value
+    return () => c.stop()
+  }, [value])
+  return <>{format(v)}</>
+}
+
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <div className={`skeleton ${className}`} />
+}
+
+type T = { id: number; msg: string }
+const listeners = new Set<(t: T) => void>()
+export const toast = (msg: string) => listeners.forEach((l) => l({ id: Math.random(), msg }))
+
+export function ToastHost() {
+  const [items, setItems] = useState<T[]>([])
+  useEffect(() => {
+    const l = (t: T) => {
+      setItems((x) => [...x, t])
+      setTimeout(() => setItems((x) => x.filter((i) => i.id !== t.id)), 2600)
+    }
+    listeners.add(l)
+    return () => { listeners.delete(l) }
+  }, [])
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4">
+      <AnimatePresence>
+        {items.map((t) => (
+          <motion.div key={t.id} initial={{ opacity: 0, y: -24, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -16, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+            className="rounded-full bg-slate-900 px-5 py-2.5 text-sm font-medium text-white shadow-2xl shadow-slate-900/30">
+            {t.msg}
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+export async function burst() {
+  const confetti = (await import('canvas-confetti')).default
+  const colors = ['#10b981', '#06b6d4', '#6366f1', '#f59e0b', '#ec4899']
+  confetti({ particleCount: 90, spread: 75, origin: { y: 0.65 }, colors, scalar: 0.9 })
+  setTimeout(() => confetti({ particleCount: 50, angle: 60, spread: 60, origin: { x: 0, y: 0.7 }, colors }), 150)
+  setTimeout(() => confetti({ particleCount: 50, angle: 120, spread: 60, origin: { x: 1, y: 0.7 }, colors }), 150)
+  navigator.vibrate?.(30)
+}
+
+export const spring = { type: 'spring', stiffness: 300, damping: 26 } as const

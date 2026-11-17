@@ -18,7 +18,7 @@ body {
 }
 
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3 font-semibold text-white shadow-lg shadow-emerald-500/25 transition active:scale-[.97] disabled:opacity-50;
+  @apply relative overflow-hidden inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3 font-semibold text-white shadow-lg shadow-emerald-500/25 transition active:scale-[.97] disabled:opacity-50;
 }
 .btn-ghost {
   @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 font-medium text-slate-700 ring-1 ring-slate-200 transition active:scale-[.97] disabled:opacity-50;
@@ -34,5 +34,31 @@ body {
 }
 .rise { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.btn::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%);
+}
+.btn:hover::after, .btn:focus-visible::after { transform: translateX(120%); transition: transform .8s ease; }
+
+.float-a { animation: floatA 9s ease-in-out infinite; }
+.float-b { animation: floatB 11s ease-in-out infinite; }
+@keyframes floatA { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-18px,16px) scale(1.12); } }
+@keyframes floatB { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(20px,-14px) scale(1.18); } }
+.hero-anim { background-size: 220% 220%; animation: gradShift 12s ease infinite; }
+@keyframes gradShift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+.logo-float { animation: logoFloat 4s ease-in-out infinite; }
+@keyframes logoFloat { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-8px) rotate(2deg); } }
+.pulse-ring::before {
+  content: ""; position: absolute; inset: 0; border-radius: 9999px; background: rgba(16,185,129,.5);
+  animation: pulseRing 2.4s cubic-bezier(.2,.6,.3,1) infinite; z-index: -1;
+}
+@keyframes pulseRing { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(1.7); opacity: 0; } }
+.skeleton { position: relative; overflow: hidden; background: #e8edf4; border-radius: 1.25rem; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+@media (prefers-reduced-motion: reduce) { *, *::after, *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
 @media print { .no-print { display: none !important; } body { background: white; } }

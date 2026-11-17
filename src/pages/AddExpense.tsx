@@ -5,7 +5,8 @@ import { useAuth } from '../lib/auth'
 import { convertToInr, distribute, fmt } from '../lib/money'
 import { saveExpense } from '../lib/queue'
 import { CATEGORIES, type Member } from '../lib/types'
-import { Avatar, CAT, Icon } from '../components/ui'
+import { AnimatePresence, motion } from 'motion/react'
+import { Avatar, CAT, Icon, burst, spring } from '../components/ui'
 
 type Mode = 'equal' | 'exact' | 'percent' | 'shares'
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'THB']
@@ -106,6 +107,7 @@ export default function AddExpense() {
         splits: Object.entries(finalSplits).map(([user_id, amount]) => ({ user_id, amount })),
       })
       if (queued) alert('You are offline — expense saved on this device and will sync when you reconnect.')
+      if (!queued) { burst(); await new Promise((r) => setTimeout(r, 450)) }
       nav(`/g/${id}`, { replace: true })
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : String((ex as { message?: string })?.message ?? ex))
@@ -137,7 +139,7 @@ export default function AddExpense() {
           <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Category</p>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
             {CATEGORIES.map((c) => (
-              <button type="button" key={c} onClick={() => setCategory(c)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium capitalize transition ${category === c ? 'bg-slate-900 text-white shadow-lg' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
+              <button type="button" key={c} onClick={() => setCategory(c)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium capitalize transition active:scale-90 ${category === c ? 'bg-slate-900 text-white shadow-lg' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
                 <span>{CAT[c]?.icon}</span>{c}
               </button>
             ))}
@@ -161,21 +163,21 @@ export default function AddExpense() {
             ))}
           </div>
           <div className="space-y-1">
-            {members.map((m) => (
-              <div key={m.user_id} className={`flex items-center gap-3 rounded-2xl p-2 transition ${sel[m.user_id] ? 'bg-emerald-50/60' : ''}`}>
+            {members.map((m, mi) => (
+              <motion.div key={m.user_id} initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: mi * 0.05 }} className={`flex items-center gap-3 rounded-2xl p-2 transition ${sel[m.user_id] ? 'bg-emerald-50/60' : ''}`}>
                 <button type="button" onClick={() => setSel({ ...sel, [m.user_id]: !sel[m.user_id] })} className="flex flex-1 items-center gap-3 text-left">
                   <Avatar name={m.profiles.name} size={38} />
                   <span className="flex-1 font-medium">{nameOf(m)}</span>
-                  <span className={`flex h-6 w-6 items-center justify-center rounded-full text-sm text-white ${sel[m.user_id] ? 'bg-emerald-500' : 'bg-slate-200'}`}>{sel[m.user_id] ? '✓' : ''}</span>
+                  <motion.span animate={{ scale: sel[m.user_id] ? [1, 1.35, 1] : 1, backgroundColor: sel[m.user_id] ? '#10b981' : '#e2e8f0' }} transition={{ duration: 0.3 }} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white">{sel[m.user_id] ? '✓' : ''}</motion.span>
                 </button>
-                {sel[m.user_id] && mode !== 'equal' && (
-                  <div className="flex items-center gap-1">
+                <AnimatePresence initial={false}>{sel[m.user_id] && mode !== 'equal' && (
+                  <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} className="flex items-center gap-1">
                     <input className="w-20 rounded-xl bg-white px-2 py-1.5 text-right text-sm outline-none ring-1 ring-slate-200 focus:ring-2 focus:ring-emerald-500" type="number" step="0.01" inputMode="decimal" value={vals[m.user_id] ?? ''} onChange={(e) => setVals({ ...vals, [m.user_id]: e.target.value })} placeholder={mode === 'shares' ? '1' : '0'} />
                     <span className="w-6 text-xs text-slate-400">{unit}</span>
-                  </div>
-                )}
+                  </motion.div>
+                )}</AnimatePresence>
                 {sel[m.user_id] && mode !== 'exact' && <span className="w-20 text-right text-sm font-semibold text-slate-600">{fmt(preview[m.user_id] ?? 0, currency)}</span>}
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -198,9 +200,9 @@ export default function AddExpense() {
 
         {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
 
-        <div className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#f5f7fb] via-[#f5f7fb]/95 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+        <motion.div initial={{ y: 100 }} animate={{ y: 0 }} transition={{ ...spring, delay: 0.25 }} className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#f5f7fb] via-[#f5f7fb]/95 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
           <button className="btn mx-auto w-full max-w-lg !py-4 text-lg" disabled={busy || ocrBusy}>{busy ? 'Saving…' : total > 0 ? `Save · ${fmt(total, currency)}` : 'Save expense'}</button>
-        </div>
+        </motion.div>
       </form>
     </div>
   )
