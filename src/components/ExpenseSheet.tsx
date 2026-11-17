@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { supabase } from '../lib/supabase'
 import { fmt } from '../lib/money'
-import { Avatar, CatIcon, spring, toast } from './ui'
+import { Avatar, CatIcon, Ico, spring, toast } from './ui'
 import type { Comment, Expense, Reaction } from '../lib/types'
 
 const EMOJIS = ['👍', '❤️', '😂', '😮', '💸']
@@ -147,9 +147,9 @@ export default function ExpenseSheet({ expense, names, cur, me, isAdmin, onClose
             </div>
 
             <div className="mt-5 flex gap-2">
-              {expense.receipt_path && <button className="btn-ghost flex-1" onClick={receipt}>📎 Receipt</button>}
-              {canEdit && <Link to={`/g/${expense.group_id}/edit/${expense.id}`} className="btn-ghost flex-1">✏️ Edit</Link>}
-              {canEdit && <button className="btn-ghost flex-1 !text-rose-500 !shadow-[inset_0_0_0_1px_var(--error)]" onClick={del}>Delete</button>}
+              {expense.receipt_path && <button className="btn-ghost flex-1" onClick={receipt}><Ico n="receipt" size={18} /> Receipt</button>}
+              {canEdit && <Link to={`/g/${expense.group_id}/edit/${expense.id}`} className="btn-ghost flex-1"><Ico n="edit" size={18} /> Edit</Link>}
+              {canEdit && <button className="btn-ghost flex-1 !text-rose-500 !shadow-[inset_0_0_0_1px_var(--error)]" onClick={del}><Ico n="trash" size={18} /> Delete</button>}
             </div>
           </motion.div>
         </>

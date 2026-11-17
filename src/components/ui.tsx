@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, animate, motion } from 'motion/react'
-import { setTheme } from '../lib/theme'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, animate, motion, useScroll, useTransform } from 'motion/react'
+import { Ico, type IconName } from './icons'
+export { Ico }
+export { ThemeToggle } from './ThemeSheet'
 
 const PAIRS = ['#0071e3', '#34c759', '#ff9f0a', '#af52de', '#ff375f', '#5ac8fa', '#30b0c7', '#8e8e93']
 
@@ -17,62 +19,38 @@ export function Avatar({ name, size = 36, ring = false }: { name: string; size?:
   )
 }
 
-export const CAT: Record<string, { icon: string; bg: string }> = {
-  general: { icon: '🧾', bg: 'bg-slate-100' },
-  food: { icon: '🍜', bg: 'bg-orange-100' },
-  groceries: { icon: '🛒', bg: 'bg-lime-100' },
-  rent: { icon: '🏠', bg: 'bg-indigo-100' },
-  travel: { icon: '✈️', bg: 'bg-sky-100' },
-  fuel: { icon: '⛽', bg: 'bg-amber-100' },
-  shopping: { icon: '🛍️', bg: 'bg-pink-100' },
-  entertainment: { icon: '🎬', bg: 'bg-purple-100' },
-  bills: { icon: '💡', bg: 'bg-yellow-100' },
-  health: { icon: '💊', bg: 'bg-rose-100' },
+export const CAT: Record<string, { icon: IconName; color: string }> = {
+  general: { icon: 'general', color: '#8e8e93' },
+  food: { icon: 'food', color: '#f97316' },
+  groceries: { icon: 'groceries', color: '#65a30d' },
+  rent: { icon: 'rent', color: '#6366f1' },
+  travel: { icon: 'travel', color: '#0ea5e9' },
+  fuel: { icon: 'fuel', color: '#d97706' },
+  shopping: { icon: 'shopping', color: '#ec4899' },
+  entertainment: { icon: 'entertainment', color: '#a855f7' },
+  bills: { icon: 'bills', color: '#ca8a04' },
+  health: { icon: 'health', color: '#f43f5e' },
 }
 
 export function CatIcon({ category, size = 44 }: { category: string; size?: number }) {
   const c = CAT[category] ?? CAT.general
   return (
-    <span className={`inline-flex shrink-0 items-center justify-center rounded-2xl ${c.bg}`} style={{ width: size, height: size, fontSize: size * 0.5 }}>
-      {c.icon}
+    <span className="inline-flex shrink-0 items-center justify-center rounded-xl" style={{ width: size, height: size, color: c.color, background: `color-mix(in srgb, ${c.color} 15%, var(--surface))` }}>
+      <Ico n={c.icon} size={Math.round(size * 0.5)} />
     </span>
   )
 }
 
-export function Logo({ size = 56, float = false }: { size?: number; float?: boolean }) {
+export function Logo({ size = 56 }: { size?: number; float?: boolean }) {
   return (
-    <span className={`${float ? 'logo-float ' : ''}inline-flex items-center justify-center text-white`}
-      style={{ width: size, height: size, borderRadius: '24%', fontSize: size * 0.56, fontWeight: 600, background: '#0071e3' }}>
+    <motion.span initial={{ scale: 0.4, rotate: -12, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 380, damping: 16 }}
+      whileTap={{ scale: 0.9, rotate: 8 }} className="inline-flex items-center justify-center"
+      style={{ width: size, height: size, borderRadius: '24%', fontSize: size * 0.56, fontWeight: 600, background: 'var(--primary)', color: 'var(--on-primary)' }}>
       ₹
-    </span>
+    </motion.span>
   )
 }
 
-export function ThemeToggle({ className = '' }: { className?: string; tone?: 'glass' | 'page' }) {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
-  const flip = () => { const n = dark ? 'light' : 'dark'; setTheme(n); setDark(!dark) }
-  return (
-    <motion.button type="button" onClick={flip} whileTap={{ scale: 0.8, rotate: 25 }} aria-label="Toggle theme"
-      className={`flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg text-[var(--fg)] ring-1 ring-[var(--border)] ${className}`}>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.span key={dark ? 'm' : 's'} initial={{ opacity: 0, rotate: -90, scale: 0.5 }} animate={{ opacity: 1, rotate: 0, scale: 1 }} exit={{ opacity: 0, rotate: 90, scale: 0.5 }} transition={{ duration: 0.2 }}>
-          {dark ? '🌙' : '☀️'}
-        </motion.span>
-      </AnimatePresence>
-    </motion.button>
-  )
-}
-
-export const Icon = {
-  share: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" /></svg>,
-  download: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16" /></svg>,
-  back: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>,
-  list: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>,
-  scale: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v18M5 7h14M5 7l-3 8a3.5 3.5 0 0 0 6 0L5 7zm14 0l-3 8a3.5 3.5 0 0 0 6 0l-3-8z" /></svg>,
-  chart: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
-  users: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM21 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" /></svg>,
-  plus: <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>,
-}
 
 export function AnimatedNumber({ value, format }: { value: number; format: (n: number) => string }) {
   const [v, setV] = useState(0)
@@ -118,13 +96,59 @@ export function ToastHost() {
   )
 }
 
-export async function burst() {
-  const confetti = (await import('canvas-confetti')).default
-  const colors = ['#0071e3', '#34c759', '#ff9f0a', '#af52de', '#ff375f']
-  confetti({ particleCount: 90, spread: 75, origin: { y: 0.65 }, colors, scalar: 0.9 })
-  setTimeout(() => confetti({ particleCount: 50, angle: 60, spread: 60, origin: { x: 0, y: 0.7 }, colors }), 150)
-  setTimeout(() => confetti({ particleCount: 50, angle: 120, spread: 60, origin: { x: 1, y: 0.7 }, colors }), 150)
-  navigator.vibrate?.(30)
+type Cel = { id: number; label?: string }
+const celListeners = new Set<(c: Cel) => void>()
+export const haptic = (p: number | number[] = 8) => navigator.vibrate?.(p)
+/** Apple-style success moment: a blurred card with a drawn checkmark. */
+export function burst(label?: string) {
+  celListeners.forEach((l) => l({ id: Math.random(), label }))
+  haptic([12, 40, 14])
+}
+
+export function CelebrateHost() {
+  const [c, setC] = useState<Cel | null>(null)
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>
+    const l = (x: Cel) => { setC(x); clearTimeout(t); t = setTimeout(() => setC(null), 1250) }
+    celListeners.add(l)
+    return () => { celListeners.delete(l) }
+  }, [])
+  return (
+    <AnimatePresence>
+      {c && (
+        <motion.div key={c.id} className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-black/10 backdrop-blur-[2px]"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+          <motion.div initial={{ scale: 0.6, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.92, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            className="flex min-w-[132px] flex-col items-center gap-3 rounded-[28px] bg-white/85 px-8 py-7 shadow-[0_20px_60px_rgba(0,0,0,.18)] ring-1 ring-black/5 backdrop-blur-2xl dark:bg-[#2c2c2e]/90">
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+              <motion.circle cx="32" cy="32" r="28" stroke="var(--good)" strokeWidth="4" initial={{ pathLength: 0, opacity: 0.4 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
+              <motion.path d="M20 33l8 8 16-17" stroke="var(--good)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.38, delay: 0.3, ease: 'easeOut' }} />
+            </svg>
+            {c.label && <p className="text-[15px] font-semibold text-[var(--fg)]">{c.label}</p>}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+/** iOS large-title navigation: the bar blurs in and the small title fades up as you scroll. */
+export function NavBar({ title, left, right }: { title: string; left?: ReactNode; right?: ReactNode }) {
+  const { scrollY } = useScroll()
+  const bg = useTransform(scrollY, [0, 48], [0, 1])
+  const op = useTransform(scrollY, [56, 104], [0, 1])
+  const ty = useTransform(scrollY, [56, 104], [10, 0])
+  return (
+    <div className="no-print fixed inset-x-0 top-0 z-30">
+      <motion.div style={{ opacity: bg }} className="absolute inset-0 border-b border-[var(--border)] bg-[var(--app-bg)]/75 backdrop-blur-xl" />
+      <div className="relative mx-auto flex h-14 max-w-lg items-center justify-between px-4">
+        <div className="flex min-w-[88px] items-center">{left}</div>
+        <motion.div style={{ opacity: op, y: ty }} className="truncate px-2 text-[17px] font-semibold">{title}</motion.div>
+        <div className="flex min-w-[88px] items-center justify-end gap-2">{right}</div>
+      </div>
+    </div>
+  )
 }
 
 export const spring = { type: 'spring', stiffness: 300, damping: 26 } as const

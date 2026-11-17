@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ToastHost } from './components/ui'
+import { CelebrateHost, ToastHost } from './components/ui'
 import { useAuth } from './lib/auth'
 import { configured } from './lib/supabase'
 import { flushQueue } from './lib/queue'
@@ -22,16 +22,24 @@ function RequireAuth({ children }: { children: ReactElement }) {
   return children
 }
 
-function Page({ children }: { children: ReactElement }) {
-  return (
-    <motion.div initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
-      {children}
-    </motion.div>
-  )
+const Page = ({ children }: { children: ReactElement }) => children
+
+/** Depth in the navigation stack: deeper = push (slide in from right), shallower = pop. */
+const depthOf = (p: string) => (p === '/' || p.startsWith('/login') || p.startsWith('/join') ? 0 : p.startsWith('/settings') ? 1 : /^\/g\/[^/]+$/.test(p) ? 1 : 2)
+
+const pageV = {
+  enter: (d: number) => ({ x: d > 0 ? '100%' : '-28%', opacity: d > 0 ? 1 : 0.7, zIndex: d > 0 ? 2 : 1 }),
+  center: { x: 0, opacity: 1, zIndex: 2, transition: { duration: 0.42, ease: [0.32, 0.72, 0, 1] as const } },
+  exit: (d: number) => ({ x: d > 0 ? '-28%' : '100%', opacity: d > 0 ? 0.6 : 1, zIndex: d > 0 ? 1 : 2, transition: { duration: 0.42, ease: [0.32, 0.72, 0, 1] as const } }),
 }
 
 export default function App() {
   const location = useLocation()
+  const depth = depthOf(location.pathname)
+  const prevDepth = useRef(depth)
+  const dirRef = useRef(1)
+  if (prevDepth.current !== depth) { dirRef.current = depth > prevDepth.current ? 1 : -1; prevDepth.current = depth }
+  useEffect(() => { window.scrollTo(0, 0) }, [location.pathname])
   const { session } = useAuth()
   const [locked, setLocked] = useState(lockEnabled())
   const hiddenAt = useRef(0)
@@ -63,9 +71,13 @@ export default function App() {
   return (
     <>
       <ToastHost />
+      <CelebrateHost />
       {locked && session && <LockScreen onUnlock={() => setLocked(false)} />}
-      <AnimatePresence mode="wait" initial={false}>
-        <Routes location={location} key={location.pathname}>
+      <div className="overflow-x-clip">
+      <AnimatePresence mode="popLayout" custom={dirRef.current} initial={false}>
+        <motion.div key={location.pathname} custom={dirRef.current} variants={pageV} initial="enter" animate="center" exit="exit"
+          className="relative min-h-screen bg-[var(--app-bg)] shadow-[-12px_0_32px_rgba(0,0,0,.06)]">
+        <Routes location={location}>
           <Route path="/login" element={<Page><Login /></Page>} />
           <Route path="/join/:code" element={<Page><Join /></Page>} />
           <Route path="/" element={<RequireAuth><Page><Groups /></Page></RequireAuth>} />
@@ -75,7 +87,9 @@ export default function App() {
           <Route path="/g/:id/edit/:eid" element={<RequireAuth><Page><AddExpense /></Page></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </motion.div>
       </AnimatePresence>
+      </div>
     </>
   )
 }

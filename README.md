@@ -29,8 +29,9 @@ In-app alerts work once you tap *Settings → Enable notifications*. For alerts 
 iPhone: push works only after "Add to Home Screen".
 
 ## Design
-Apple Minimal system: flat surfaces, hairline borders, one blue accent (#0071E3), pill buttons, sentence-case type.
-Light by default; the sun/moon button (top right of every main screen, and Settings → Appearance) switches theme.
+Five switchable themes (palette button, top right of every main screen, or Settings → Appearance): **Apple** (default, flat & minimal),
+**Pixel** (8-bit arcade, pixel icons and numerals), **Sunset**, **Ocean** and **Neon** — each with its own font, colours, corner style
+and light/dark mode. Icons are Lucide, switching to pixel-art icons in the Pixel theme.
 
 ## Visual preview without Supabase
 `npx vite --config vite.demo.config.ts --port 5174` runs the UI against an in-memory demo backend (`src/demo/fake.ts`).

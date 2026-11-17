@@ -25,7 +25,7 @@ export default function Join() {
     const { data, error } = await supabase.rpc('join_group', { code })
     setBusy(false)
     if (error) return setErr(error.message)
-    burst()
+    burst('Joined')
     nav(`/g/${data}`, { replace: true })
   }
 

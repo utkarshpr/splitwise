@@ -4,7 +4,7 @@ import { motion } from 'motion/react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { fmt } from '../lib/money'
-import { AnimatedNumber, Avatar, Logo, Skeleton, ThemeToggle, burst, toast } from '../components/ui'
+import { AnimatedNumber, Avatar, Logo, NavBar, Skeleton, ThemeToggle, burst, spring } from '../components/ui'
 import type { Group } from '../lib/types'
 
 const GRADS = ['bg-[#0071e3]', 'bg-[#34c759]', 'bg-[#ff9f0a]', 'bg-[#af52de]', 'bg-[#ff375f]', 'bg-[#5ac8fa]']
@@ -58,28 +58,19 @@ export default function Groups() {
     if (!name.trim()) return
     const { error } = await supabase.from('groups').insert({ name: name.trim() })
     if (error) return setErr(error.message)
-    setName(''); burst(); toast('Group created ✨'); load()
+    setName(''); burst('Group created'); load()
   }
 
   const hour = new Date().getHours()
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
   return (
-    <div className="mx-auto max-w-lg px-4 pb-12 pt-5">
-      <header className="rise mb-5 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Logo size={40} />
-          <div>
-            <p className="text-[13px] text-slate-500">{greet}</p>
-            <h1 className="text-xl font-extrabold leading-tight tracking-tight">{profile?.name ?? 'there'}</h1>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle tone="page" />
-          <Link to="/settings" aria-label="Settings" className="flex items-center gap-1.5">
-            {profile && <Avatar name={profile.name} size={40} />}
-          </Link>
-        </div>
+    <div className="mx-auto max-w-lg px-4 pb-12 pt-2">
+      <NavBar title="SplitIt" left={<Logo size={30} />}
+        right={<><ThemeToggle className="!h-9 !w-9 !text-base" /><Link to="/settings" aria-label="Settings">{profile && <Avatar name={profile.name} size={36} />}</Link></>} />
+      <header className="mb-4 px-1 pt-12">
+        <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="text-[15px] text-slate-500">{greet}</motion.p>
+        <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.06 }} className="text-[34px] font-bold leading-tight tracking-[-0.02em]">{profile?.name ?? 'there'}</motion.h1>
       </header>
 
       <section className="rise mb-6 px-1" style={{ animationDelay: '.04s' }}>

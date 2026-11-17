@@ -7,7 +7,7 @@ import { convert, distribute, fmt } from '../lib/money'
 import { saveExpense } from '../lib/queue'
 import { parseQuick, parseReceiptItems } from '../lib/nl'
 import { CATEGORIES, type Expense, type Item, type Member } from '../lib/types'
-import { Avatar, CAT, Icon, burst, spring, toast } from '../components/ui'
+import { AnimatedNumber, Avatar, CAT, Ico, burst, spring, toast } from '../components/ui'
 
 type Mode = 'equal' | 'exact' | 'percent' | 'shares' | 'items'
 type DraftItem = { name: string; price: string; who: string[] }
@@ -211,7 +211,7 @@ export default function AddExpense() {
       })
       localStorage.setItem(`defaults:${id}`, JSON.stringify({ mode, sel: chosen.map((m) => m.user_id) }))
       if (queued) toast('Offline — saved on this device, will sync later')
-      else { burst(); await new Promise((r) => setTimeout(r, 450)) }
+      else { burst('Saved'); await new Promise((r) => setTimeout(r, 750)) }
       nav(`/g/${id}`, { replace: true })
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : String((ex as { message?: string })?.message ?? ex))
@@ -226,13 +226,13 @@ export default function AddExpense() {
   return (
     <div className="mx-auto max-w-lg pb-32">
       <div className="flex items-center gap-3 p-4">
-        <Link to={`/g/${id}`} className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5" aria-label="Back">{Icon.back}</Link>
+        <Link to={`/g/${id}`} className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5" aria-label="Back"><Ico n="back" /></Link>
         <h1 className="text-xl font-extrabold tracking-tight">{editing ? 'Edit expense' : 'New expense'}</h1>
       </div>
       <form onSubmit={submit} className="space-y-4 px-4">
         {!editing && (
           <div className="rise flex gap-2 rounded-2xl bg-white p-2 ring-1 ring-[var(--border)]">
-            <span className="pl-2 pt-2.5">✨</span>
+            <span className="pl-2 pt-2.5 text-[var(--accent)]">✦</span>
             <input className="flex-1 bg-transparent px-1 py-2 text-sm outline-none placeholder:text-slate-400" placeholder="Quick add: dinner 1200 with Rahul and Priya, I paid"
               value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyQuick() } }} />
             <button type="button" className="btn !rounded-xl !px-3 !py-1.5 text-sm" onClick={applyQuick}>Fill</button>
@@ -259,7 +259,7 @@ export default function AddExpense() {
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
             {CATEGORIES.map((c) => (
               <button type="button" key={c} onClick={() => setCategory(c)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium capitalize transition active:scale-90 ${category === c ? 'bg-[var(--accent)] text-[var(--sheet-bg)] shadow-lg' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
-                <span>{CAT[c]?.icon}</span>{c}
+                <Ico n={CAT[c]?.icon ?? 'general'} size={16} />{c}
               </button>
             ))}
           </div>
@@ -290,7 +290,7 @@ export default function AddExpense() {
                 <button type="button" onClick={() => setSel({ ...sel, [m.user_id]: !sel[m.user_id] })} className="flex flex-1 items-center gap-3 text-left">
                   <Avatar name={m.profiles.name} size={38} />
                   <span className="flex-1 font-medium">{nameOf(m)}</span>
-                  <motion.span animate={{ scale: sel[m.user_id] ? [1, 1.35, 1] : 1, backgroundColor: sel[m.user_id] ? '#0071e3' : '#d2d2d7' }} transition={{ duration: 0.3 }} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white">{sel[m.user_id] ? '✓' : ''}</motion.span>
+                  <motion.span animate={{ scale: sel[m.user_id] ? [1, 1.35, 1] : 1, backgroundColor: sel[m.user_id] ? 'var(--primary-solid)' : 'rgba(142,142,147,.45)' }} transition={{ duration: 0.3 }} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white">{sel[m.user_id] ? '✓' : ''}</motion.span>
                 </button>
                 <AnimatePresence initial={false}>
                   {sel[m.user_id] && (mode === 'exact' || mode === 'percent' || mode === 'shares') && (
@@ -300,7 +300,7 @@ export default function AddExpense() {
                     </motion.div>
                   )}
                 </AnimatePresence>
-                {sel[m.user_id] && mode !== 'exact' && <span className="w-20 text-right text-sm font-semibold text-slate-600">{fmt(preview[m.user_id] ?? 0, currency)}</span>}
+                {sel[m.user_id] && mode !== 'exact' && <span className="w-20 text-right text-sm font-semibold text-slate-600"><AnimatedNumber value={preview[m.user_id] ?? 0} format={(n) => fmt(n, currency)} /></span>}
               </motion.div>
             ))}
           </div>
@@ -344,7 +344,7 @@ export default function AddExpense() {
                   <option value="">Does not repeat</option><option value="weekly">Repeats weekly</option><option value="monthly">Repeats monthly</option>
                 </select>
                 <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-4 text-sm text-slate-500">
-                  <span className="text-2xl">📷</span>
+                  <Ico n="camera" size={26} />
                   <span className="flex-1">{file ? file.name : mode === 'items' ? 'Scan a bill — we will list the items' : 'Attach a receipt — we will read the total'}</span>
                   <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
                 </label>

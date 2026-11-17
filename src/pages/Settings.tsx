@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { getTheme, setTheme, type Theme } from '../lib/theme'
+import { SkinGrid, ModeSwitch } from '../components/ThemeSheet'
 import { disableLock, enableLock, lockEnabled, lockSupported } from '../lib/lock'
 import { enableNotifications, notifSupported } from '../lib/push'
 import { parseSplitwise } from '../lib/splitwiseCsv'
 import { distribute } from '../lib/money'
-import { Avatar, Icon, burst, toast } from '../components/ui'
+import { Avatar, Ico, burst, toast } from '../components/ui'
 import type { Group } from '../lib/types'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -24,7 +24,6 @@ export default function Settings() {
   const nav = useNavigate()
   const [name, setName] = useState(profile?.name ?? '')
   const [upi, setUpi] = useState('')
-  const [theme, setThemeState] = useState<Theme>(getTheme())
   const [locked, setLocked] = useState(lockEnabled())
   const [groups, setGroups] = useState<Group[]>([])
   const [importGroup, setImportGroup] = useState('')
@@ -40,7 +39,6 @@ export default function Settings() {
     const { error } = await supabase.from('profiles').update({ name: name.trim() || 'Friend', upi_id: upi.trim() || null }).eq('id', session!.user.id)
     if (error) toast(error.message); else { toast('Profile saved'); refreshProfile() }
   }
-  const pickTheme = (t: Theme) => { setTheme(t); setThemeState(t) }
 
   const toggleLock = async () => {
     try {
@@ -104,7 +102,7 @@ export default function Settings() {
   return (
     <div className="mx-auto max-w-lg space-y-5 px-4 pb-16 pt-4">
       <div className="flex items-center gap-3">
-        <Link to="/" className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5" aria-label="Back">{Icon.back}</Link>
+        <Link to="/" className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5" aria-label="Back"><Ico n="back" /></Link>
         <h1 className="text-xl font-extrabold tracking-tight">Settings</h1>
       </div>
 
@@ -115,27 +113,24 @@ export default function Settings() {
       </Section>
 
       <Section title="Appearance">
-        <div className="flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
-          {(['system', 'light', 'dark'] as Theme[]).map((t) => (
-            <button key={t} onClick={() => pickTheme(t)} className={`flex-1 rounded-xl py-2 font-semibold capitalize ${theme === t ? 'pill-on' : 'text-slate-500'}`}>{t === 'system' ? 'Auto' : t}</button>
-          ))}
-        </div>
+        <SkinGrid />
+        <ModeSwitch />
       </Section>
 
       <Section title="Security & alerts">
         {lockSupported() && (
-          <button className="btn-ghost w-full justify-between" onClick={toggleLock}>🔒 App lock (Face ID / fingerprint)<b className={locked ? 'text-emerald-600' : 'text-slate-400'}>{locked ? 'On' : 'Off'}</b></button>
+          <button className="btn-ghost w-full justify-between" onClick={toggleLock}><span className="flex items-center gap-2"><Ico n="lock" size={18} /> App lock (Face ID / fingerprint)</span><b className={locked ? 'text-emerald-600' : 'text-slate-400'}>{locked ? 'On' : 'Off'}</b></button>
         )}
-        {notifSupported() && <button className="btn-ghost w-full justify-between" onClick={async () => toast(await enableNotifications())}>🔔 Enable notifications<span className="text-slate-400">{Notification.permission === 'granted' ? 'On' : 'Tap'}</span></button>}
+        {notifSupported() && <button className="btn-ghost w-full justify-between" onClick={async () => toast(await enableNotifications())}><span className="flex items-center gap-2"><Ico n="bell" size={18} /> Enable notifications</span><span className="text-slate-400">{Notification.permission === 'granted' ? 'On' : 'Tap'}</span></button>}
       </Section>
 
       <Section title="Your data">
-        <button className="btn-ghost w-full" disabled={busy === 'backup'} onClick={backup}>⬇️ Download full backup (JSON)</button>
+        <button className="btn-ghost w-full" disabled={busy === 'backup'} onClick={backup}><Ico n="download" size={18} /> Download full backup (JSON)</button>
         <div className="space-y-2 rounded-2xl bg-slate-50 p-3">
           <p className="text-sm font-semibold">Import from Splitwise</p>
           <p className="text-xs text-slate-500">Export your group as CSV from Splitwise (web → group → Export). Missing people are added as name-only friends.</p>
           <select className="input" value={importGroup} onChange={(e) => setImportGroup(e.target.value)}>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-          <label className="btn-ghost w-full cursor-pointer">{busy === 'import' ? 'Importing…' : '📥 Choose CSV file'}<input type="file" accept=".csv,text/csv" className="hidden" disabled={busy === 'import'} onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} /></label>
+          <label className="btn-ghost w-full cursor-pointer">{busy === 'import' ? 'Importing…' : 'Choose CSV file'}<input type="file" accept=".csv,text/csv" className="hidden" disabled={busy === 'import'} onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} /></label>
         </div>
       </Section>
 

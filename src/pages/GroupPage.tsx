@@ -6,11 +6,12 @@ import { useAuth } from '../lib/auth'
 import { fmt, netBalances, simplify, upiLink } from '../lib/money'
 import { describe } from '../lib/activity'
 import ExpenseSheet from '../components/ExpenseSheet'
-import { motion } from 'motion/react'
-import { AnimatedNumber, Avatar, CatIcon, Icon, Skeleton, ThemeToggle, burst, spring, toast } from '../components/ui'
+import { animate, motion, useDragControls, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
+import { AnimatedNumber, Avatar, CatIcon, Ico, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
 import type { Activity, Expense, Group, Member, Settlement } from '../lib/types'
 
 type Tab = 'expenses' | 'balances' | 'insights' | 'members'
+const TAB_ORDER: Tab[] = ['expenses', 'balances', 'insights', 'members']
 const COLORS = ['#0071e3', '#34c759', '#ff9f0a', '#af52de', '#ff375f', '#5ac8fa', '#ffd60a', '#8e8e93', '#30b0c7', '#a2845e']
 
 export default function GroupPage() {
@@ -27,6 +28,19 @@ export default function GroupPage() {
   const [view, setView] = useState<'list' | 'activity'>('list')
   const [activity, setActivity] = useState<Activity[]>([])
   const [ghostName, setGhostName] = useState('')
+  const { scrollY } = useScroll()
+  const heroY = useTransform(scrollY, [0, 240], [0, -34])
+  const heroO = useTransform(scrollY, [0, 230], [1, 0.2])
+  const heroS = useTransform(scrollY, [0, 240], [1, 0.93])
+  const [hideDock, setHideDock] = useState(false)
+  useMotionValueEvent(scrollY, 'change', (y) => {
+    const p = scrollY.getPrevious() ?? 0
+    if (y > p + 6 && y > 140) setHideDock(true)
+    else if (y < p - 6) setHideDock(false)
+  })
+  const [tabDir, setTabDir] = useState(0)
+  const swipe = useDragControls()
+  const goTab = (t: Tab) => { setTabDir(Math.sign(TAB_ORDER.indexOf(t) - TAB_ORDER.indexOf(tab))); setTab(t); haptic(6) }
 
   const load = useCallback(async () => {
     const [g, m, e, s, ac] = await Promise.all([
@@ -84,7 +98,7 @@ export default function GroupPage() {
   const settle = async (from: string, to: string, amount: number) => {
     if (!confirm(`Record that ${names[from]} paid ${names[to]} ${fmt(amount, cur)}?`)) return
     const { error } = await supabase.from('settlements').insert({ group_id: id, from_user: from, to_user: to, amount })
-    if (error) toast(error.message); else { burst(); toast('Settled up 🎉'); load() }
+    if (error) toast(error.message); else { burst('Settled up'); load() }
   }
 
   const remind = (from: string, amount: number) => {
@@ -130,40 +144,50 @@ export default function GroupPage() {
   const grouped = expenses.reduce<Record<string, Expense[]>>((acc, e) => { (acc[e.expense_date] ??= []).push(e); return acc }, {})
   const dateLabel = (d: string) => new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
   const tabs: { key: Tab; label: string; icon: ReactElement }[] = [
-    { key: 'expenses', label: 'Expenses', icon: Icon.list },
-    { key: 'balances', label: 'Balances', icon: Icon.scale },
-    { key: 'insights', label: 'Insights', icon: Icon.chart },
-    { key: 'members', label: 'People', icon: Icon.users },
+    { key: 'expenses', label: 'Expenses', icon: <Ico n="list" /> },
+    { key: 'balances', label: 'Balances', icon: <Ico n="scale" /> },
+    { key: 'insights', label: 'Insights', icon: <Ico n="chart" /> },
+    { key: 'members', label: 'People', icon: <Ico n="users" /> },
   ]
 
   return (
     <div className="mx-auto max-w-lg pb-32">
-      <div className="p-4 pb-0">
-        <section className="rise px-1 pt-1">
-          <div className="flex items-center justify-between">
-            <Link to="/" className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full bg-white ring-1 ring-[var(--border)]" aria-label="Back">{Icon.back}</Link>
-            <div className="flex items-center gap-3">
-              <ThemeToggle />
-              <div className="flex -space-x-2">
-                {members.slice(0, 4).map((m) => <Avatar key={m.user_id} name={m.profiles.name} size={32} ring />)}
-                {members.length > 4 && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600 ring-2 ring-[var(--app-bg)]">+{members.length - 4}</span>}
-              </div>
+      <NavBar title={group.name}
+        left={<Link to="/" className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-white ring-1 ring-[var(--border)]" aria-label="Back"><Ico n="back" /></Link>}
+        right={<ThemeToggle className="!h-9 !w-9 !text-base" />} />
+      <div className="p-4 pb-0 pt-16">
+        <motion.section style={{ y: heroY, opacity: heroO, scale: heroS, transformOrigin: 'left top' }} className="px-1">
+          <div className="flex items-end justify-between gap-3">
+            <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="text-[34px] font-bold leading-tight tracking-[-0.02em]">{group.name}</motion.h1>
+            <div className="mb-1 flex shrink-0 -space-x-2">
+              {members.slice(0, 4).map((m, i) => (
+                <motion.span key={m.user_id} initial={{ scale: 0, x: -10 }} animate={{ scale: 1, x: 0 }} transition={{ ...spring, delay: 0.25 + i * 0.07 }}><Avatar name={m.profiles.name} size={32} ring /></motion.span>
+              ))}
+              {members.length > 4 && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600 ring-2 ring-[var(--app-bg)]">+{members.length - 4}</span>}
             </div>
           </div>
-          <h1 className="mt-6 text-[17px] font-semibold text-slate-500">{group.name}</h1>
-          <p className="mt-1 text-[15px] text-slate-500">{myNet > 0.005 ? 'You are owed' : myNet < -0.005 ? 'You owe' : 'Balance'}</p>
-          <p className="text-[44px] font-bold leading-[1.1] tracking-[-0.02em]">{myNet > 0.005 || myNet < -0.005 ? <AnimatedNumber value={Math.abs(myNet)} format={(n) => fmt(n, cur)} /> : 'Settled up'}</p>
+          <p className="mt-4 text-[15px] text-slate-500">{myNet > 0.005 ? 'You are owed' : myNet < -0.005 ? 'You owe' : 'Balance'}</p>
+          <motion.p initial={{ opacity: 0, y: 22, filter: 'blur(10px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ type: 'spring', stiffness: 160, damping: 20, delay: 0.1 }}
+            className="text-[48px] font-bold leading-[1.1] tracking-[-0.025em]">
+            {myNet > 0.005 || myNet < -0.005 ? <AnimatedNumber value={Math.abs(myNet)} format={(n) => fmt(n, cur)} /> : 'Settled up'}
+          </motion.p>
           <p className="mt-1 text-sm text-slate-500 print:hidden">{members.length} people · {fmt(total, cur)} spent in total</p>
           <p className="hidden print:block">{status}</p>
           <div className="no-print mt-4 flex flex-wrap gap-2">
-            <button className="btn !px-4 !py-2 !text-[15px]" onClick={share}>{Icon.share} Share</button>
-            <button className="btn-ghost !px-4 !py-2 !text-[15px]" onClick={exportCsv}>CSV</button>
-            <button className="btn-ghost !px-4 !py-2 !text-[15px]" onClick={() => window.print()}>PDF</button>
+            {[<button key="s" className="btn !px-4 !py-2 !text-[15px]" onClick={share}><Ico n="share" size={16} /> Share</button>,
+              <button key="c" className="btn-ghost !px-4 !py-2 !text-[15px]" onClick={exportCsv}>CSV</button>,
+              <button key="p" className="btn-ghost !px-4 !py-2 !text-[15px]" onClick={() => window.print()}>PDF</button>].map((b, i) => (
+              <motion.span key={i} initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring, delay: 0.3 + i * 0.07 }}>{b}</motion.span>
+            ))}
           </div>
-        </section>
+        </motion.section>
       </div>
 
-      <motion.main key={tab} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: "easeOut" }} className="space-y-3 px-4 pt-5">
+      <motion.main key={tab} initial={{ opacity: 0, x: tabDir * 56 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+        drag="x" dragListener={false} dragControls={swipe} dragDirectionLock dragSnapToOrigin dragElastic={0.2}
+        onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('[data-noswipe],input,textarea,select,button,a,svg')) swipe.start(e) }}
+        onDragEnd={(_, i) => { const k = TAB_ORDER.indexOf(tab); if (i.offset.x < -90 && k < 3) goTab(TAB_ORDER[k + 1]); else if (i.offset.x > 90 && k > 0) goTab(TAB_ORDER[k - 1]) }}
+        style={{ touchAction: 'pan-y' }} className="space-y-3 px-4 pt-5">
         {tab === 'expenses' && (
           <>
             <div className="no-print flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
@@ -196,7 +220,7 @@ export default function GroupPage() {
                     const mine = e.expense_splits.find((s) => s.user_id === me)?.amount ?? 0
                     const lent = e.paid_by === me ? e.amount - mine : 0
                     return (
-                      <div key={e.id} onClick={() => setOpenId(e.id)} className="rise cursor-pointer rounded-2xl p-3 transition active:bg-slate-50" style={{ animationDelay: `${Math.min(ei, 8) * 0.05}s` }}>
+                      <SwipeRow key={e.id} delay={Math.min(ei, 8) * 0.05} onOpen={() => setOpenId(e.id)} canEdit={e.created_by === me || !!isAdmin} editTo={`/g/${id}/edit/${e.id}`} onDelete={() => delExpense(e.id)}>
                         <div className="flex items-center gap-3">
                           <CatIcon category={e.category} />
                           <div className="min-w-0 flex-1">
@@ -215,7 +239,7 @@ export default function GroupPage() {
                           </div>
                         </div>
                         {e.notes && <p className="mt-1 truncate pl-14 text-xs text-slate-500">{e.notes}</p>}
-                      </div>
+                      </SwipeRow>
                     )
                   })}
                 </div>
@@ -282,7 +306,7 @@ export default function GroupPage() {
               <p className="mb-3 text-xs text-white/60">Anyone with this link can open it in a browser and join. No install needed.</p>
               <input className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-xs text-white/90 outline-none ring-1 ring-white/10" readOnly value={link} onFocus={(e) => e.target.select()} />
               <div className="mt-3 flex gap-2">
-                <button className="btn !py-2 text-sm" onClick={share}>{Icon.share} Share link</button>
+                <button className="btn !py-2 text-sm" onClick={share}><Ico n="share" size={16} /> Share link</button>
                 {isAdmin && (
                   <button className="chip" onClick={async () => {
                     if (!confirm('Old link will stop working. Continue?')) return
@@ -329,13 +353,13 @@ export default function GroupPage() {
 
       <ExpenseSheet expense={expenses.find((x) => x.id === openId) ?? null} names={names} cur={cur} me={me} isAdmin={!!isAdmin} onClose={() => setOpenId(null)} onChanged={load} />
 
-      <motion.nav initial={{ y: 120 }} animate={{ y: 0 }} transition={{ ...spring, delay: 0.2 }} className="no-print fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-md items-center justify-around rounded-full bg-white/80 px-2 py-2 shadow-[0_4px_24px_rgba(0,0,0,.08)] ring-1 ring-[var(--border)] backdrop-blur-xl">
-          {tabs.slice(0, 2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
+      <motion.nav initial={{ y: 120 }} animate={{ y: hideDock ? 150 : 0 }} transition={{ ...spring, delay: hideDock ? 0 : 0.05 }} className="no-print fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="dock mx-auto flex max-w-md items-center justify-around px-2 py-2 backdrop-blur-xl">
+          {tabs.slice(0, 2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => goTab(t.key)} />)}
           <motion.div className="-mt-8" whileTap={{ scale: 0.82 }} whileHover={{ scale: 1.08, rotate: 90 }} transition={spring}>
-            <Link to={`/g/${id}/add`} aria-label="Add expense" className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-[0_8px_20px_rgba(0,113,227,.35)] ring-4 ring-[var(--app-bg)]">{Icon.plus}</Link>
+            <Link to={`/g/${id}/add`} aria-label="Add expense" className="relative flex h-14 w-14 items-center justify-center rounded-full [background:var(--primary)] text-[var(--on-primary)] shadow-[var(--btn-shadow)] ring-4 ring-[var(--app-bg)]"><Ico n="plus" size={26} strokeWidth={2.6} /></Link>
           </motion.div>
-          {tabs.slice(2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
+          {tabs.slice(2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => goTab(t.key)} />)}
         </div>
       </motion.nav>
     </div>
@@ -476,7 +500,7 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
       <div className="card rise">
         <p className="mb-2 font-bold">By month</p>
         <ResponsiveContainer width="100%" height={170}>
-          <BarChart data={byMonth}><XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} /><Tooltip formatter={(v) => fmt(Number(v), cur)} cursor={{ fill: 'rgba(0,113,227,.08)' }} /><Bar dataKey="total" fill="#0071e3" radius={[8, 8, 0, 0]} /></BarChart>
+          <BarChart data={byMonth}><XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} /><Tooltip formatter={(v) => fmt(Number(v), cur)} cursor={{ fill: 'rgba(0,113,227,.08)' }} /><Bar dataKey="total" fill="var(--primary-solid)" radius={[8, 8, 0, 0]} /></BarChart>
         </ResponsiveContainer>
       </div>
       <div className="card rise">
@@ -484,5 +508,29 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
         {byPayer.map(([u, v]) => <div key={u} className="flex items-center gap-3 py-1.5"><Avatar name={names[u] ?? '?'} size={32} /><span className="flex-1">{names[u]}</span><b>{fmt(v, cur)}</b></div>)}
       </div>
     </>
+  )
+}
+
+
+/** iOS-style swipe-left row: reveals Edit / Delete, snaps open or closed, tap opens details. */
+function SwipeRow({ children, onOpen, canEdit, editTo, onDelete, delay }: { children: React.ReactNode; onOpen: () => void; canEdit: boolean; editTo: string; onDelete: () => void; delay: number }) {
+  const x = useMotionValue(0)
+  const hint = useTransform(x, [-144, -40, 0], [1, 0.5, 0])
+  const settle = (to: number) => animate(x, to, { type: 'spring', stiffness: 520, damping: 40 })
+  return (
+    <div data-noswipe className="rise relative overflow-hidden rounded-2xl" style={{ animationDelay: `${delay}s` }}>
+      {canEdit && (
+        <motion.div style={{ opacity: hint }} className="absolute inset-y-0 right-0 flex">
+          <Link to={editTo} className="flex w-[72px] items-center justify-center [background:var(--primary)] text-[15px] font-semibold text-[var(--on-primary)]">Edit</Link>
+          <button onClick={() => { settle(0); onDelete() }} className="flex w-[72px] items-center justify-center bg-[var(--error)] text-[15px] font-semibold text-white">Delete</button>
+        </motion.div>
+      )}
+      <motion.div style={{ x }} drag={canEdit ? 'x' : false} dragDirectionLock dragConstraints={{ left: -144, right: 0 }} dragElastic={0.08}
+        onDragEnd={(_, i) => { haptic(5); settle(i.offset.x < -50 || i.velocity.x < -400 ? -144 : 0) }}
+        onTap={() => (x.get() < -10 ? settle(0) : onOpen())} whileTap={{ backgroundColor: 'rgba(120,120,128,.08)' }}
+        className="relative cursor-pointer bg-white p-3" >
+        {children}
+      </motion.div>
+    </div>
   )
 }
