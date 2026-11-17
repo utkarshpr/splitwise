@@ -132,7 +132,7 @@ export default function ExpenseSheet({ expense, names, cur, me, isAdmin, onClose
                 {comments.map((c) => (
                   <div key={c.id} className={`flex gap-2 ${c.user_id === me ? 'flex-row-reverse' : ''}`}>
                     <Avatar name={names[c.user_id] ?? '?'} size={28} />
-                    <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${c.user_id === me ? 'bg-emerald-500 text-white' : 'bg-slate-100'}`}>
+                    <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${c.user_id === me ? 'bg-[var(--accent)] text-[var(--sheet-bg)]' : 'bg-slate-100'}`}>
                       {c.user_id !== me && <div className="text-[11px] font-semibold opacity-60">{names[c.user_id]}</div>}
                       {c.body}
                     </div>
@@ -149,7 +149,7 @@ export default function ExpenseSheet({ expense, names, cur, me, isAdmin, onClose
             <div className="mt-5 flex gap-2">
               {expense.receipt_path && <button className="btn-ghost flex-1" onClick={receipt}>📎 Receipt</button>}
               {canEdit && <Link to={`/g/${expense.group_id}/edit/${expense.id}`} className="btn-ghost flex-1">✏️ Edit</Link>}
-              {canEdit && <button className="btn-ghost flex-1 !text-rose-500" onClick={del}>Delete</button>}
+              {canEdit && <button className="btn-ghost flex-1 !text-rose-500 !shadow-[inset_0_0_0_1px_var(--error)]" onClick={del}>Delete</button>}
             </div>
           </motion.div>
         </>

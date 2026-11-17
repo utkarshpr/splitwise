@@ -1,10 +1,10 @@
 export type Theme = 'system' | 'light' | 'dark'
-export const getTheme = (): Theme => (localStorage.getItem('theme') as Theme) ?? 'system'
+export const getTheme = (): Theme => (localStorage.getItem('theme') as Theme) ?? 'light'
 
 export function applyTheme(t: Theme) {
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.classList.toggle('dark', dark)
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0d0f14' : '#10b981')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#f5f5f7')
 }
 export function setTheme(t: Theme) { localStorage.setItem('theme', t); applyTheme(t) }
 export function initTheme() {

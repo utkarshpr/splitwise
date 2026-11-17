@@ -7,11 +7,11 @@ import { fmt, netBalances, simplify, upiLink } from '../lib/money'
 import { describe } from '../lib/activity'
 import ExpenseSheet from '../components/ExpenseSheet'
 import { motion } from 'motion/react'
-import { AnimatedNumber, Avatar, CatIcon, Icon, Skeleton, burst, spring, toast } from '../components/ui'
+import { AnimatedNumber, Avatar, CatIcon, Icon, Skeleton, ThemeToggle, burst, spring, toast } from '../components/ui'
 import type { Activity, Expense, Group, Member, Settlement } from '../lib/types'
 
 type Tab = 'expenses' | 'balances' | 'insights' | 'members'
-const COLORS = ['#10b981', '#6366f1', '#f59e0b', '#ef4444', '#06b6d4', '#8b5cf6', '#ec4899', '#84cc16', '#f97316', '#64748b']
+const COLORS = ['#0071e3', '#34c759', '#ff9f0a', '#af52de', '#ff375f', '#5ac8fa', '#ffd60a', '#8e8e93', '#30b0c7', '#a2845e']
 
 export default function GroupPage() {
   const { id } = useParams()
@@ -138,28 +138,27 @@ export default function GroupPage() {
 
   return (
     <div className="mx-auto max-w-lg pb-32">
-      <div className="p-3 pb-0">
-        <section className="rise hero-anim relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 p-5 text-white shadow-xl shadow-emerald-600/20">
-          <div className="float-a pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10" />
-          <div className="float-b pointer-events-none absolute -bottom-12 -left-6 h-32 w-32 rounded-full bg-white/10" />
-          <div className="relative">
-            <div className="flex items-center justify-between">
-              <Link to="/" className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/20 backdrop-blur" aria-label="Back">{Icon.back}</Link>
+      <div className="p-4 pb-0">
+        <section className="rise px-1 pt-1">
+          <div className="flex items-center justify-between">
+            <Link to="/" className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full bg-white ring-1 ring-[var(--border)]" aria-label="Back">{Icon.back}</Link>
+            <div className="flex items-center gap-3">
+              <ThemeToggle />
               <div className="flex -space-x-2">
-                {members.slice(0, 5).map((m) => <Avatar key={m.user_id} name={m.profiles.name} size={30} ring />)}
-                {members.length > 5 && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-white/30 text-xs font-semibold ring-2 ring-white">+{members.length - 5}</span>}
+                {members.slice(0, 4).map((m) => <Avatar key={m.user_id} name={m.profiles.name} size={32} ring />)}
+                {members.length > 4 && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600 ring-2 ring-[var(--app-bg)]">+{members.length - 4}</span>}
               </div>
             </div>
-            <h1 className="mt-5 text-2xl font-extrabold tracking-tight">{group.name}</h1>
-            <p className="mt-1 text-sm text-white/75">{myNet > 0.005 ? 'You are owed' : myNet < -0.005 ? 'You owe' : 'Balance'}</p>
-            <p className="text-4xl font-extrabold tracking-tight">{myNet > 0.005 || myNet < -0.005 ? <AnimatedNumber value={Math.abs(myNet)} format={(n) => fmt(n, cur)} /> : 'Settled ✓'}</p>
-            <p className="mt-1 text-xs text-white/70 print:hidden">{members.length} people · {fmt(total, cur)} spent in total</p>
-            <p className="hidden print:block">{status}</p>
-            <div className="no-print mt-4 flex flex-wrap gap-2">
-              <button className="chip" onClick={share}>{Icon.share} Share</button>
-              <button className="chip" onClick={exportCsv}>{Icon.download} CSV</button>
-              <button className="chip" onClick={() => window.print()}>{Icon.download} PDF</button>
-            </div>
+          </div>
+          <h1 className="mt-6 text-[17px] font-semibold text-slate-500">{group.name}</h1>
+          <p className="mt-1 text-[15px] text-slate-500">{myNet > 0.005 ? 'You are owed' : myNet < -0.005 ? 'You owe' : 'Balance'}</p>
+          <p className="text-[44px] font-bold leading-[1.1] tracking-[-0.02em]">{myNet > 0.005 || myNet < -0.005 ? <AnimatedNumber value={Math.abs(myNet)} format={(n) => fmt(n, cur)} /> : 'Settled up'}</p>
+          <p className="mt-1 text-sm text-slate-500 print:hidden">{members.length} people · {fmt(total, cur)} spent in total</p>
+          <p className="hidden print:block">{status}</p>
+          <div className="no-print mt-4 flex flex-wrap gap-2">
+            <button className="btn !px-4 !py-2 !text-[15px]" onClick={share}>{Icon.share} Share</button>
+            <button className="btn-ghost !px-4 !py-2 !text-[15px]" onClick={exportCsv}>CSV</button>
+            <button className="btn-ghost !px-4 !py-2 !text-[15px]" onClick={() => window.print()}>PDF</button>
           </div>
         </section>
       </div>
@@ -169,8 +168,8 @@ export default function GroupPage() {
           <>
             <div className="no-print flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
               {(['list', 'activity'] as const).map((v) => (
-                <button key={v} onClick={() => setView(v)} className={`relative flex-1 rounded-xl py-1.5 font-semibold ${view === v ? 'text-emerald-600' : 'text-slate-500'}`}>
-                  {view === v && <motion.span layoutId="viewpill" transition={spring} className="absolute inset-0 rounded-xl bg-white shadow" />}
+                <button key={v} onClick={() => setView(v)} className={`relative flex-1 rounded-xl py-1.5 font-semibold ${view === v ? 'accent' : 'text-slate-500'}`}>
+                  {view === v && <motion.span layoutId="viewpill" transition={spring} className="pill-on absolute inset-0 rounded-xl" />}
                   <span className="relative">{v === 'list' ? 'Expenses' : 'Activity'}</span>
                 </button>
               ))}
@@ -278,7 +277,7 @@ export default function GroupPage() {
 
         {tab === 'members' && (
           <>
-            <div className="rise rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white shadow-xl shadow-slate-900/20">
+            <div className="rise rounded-lg bg-[#1d1d1f] p-5 text-white">
               <p className="text-sm font-semibold">Invite friends</p>
               <p className="mb-3 text-xs text-white/60">Anyone with this link can open it in a browser and join. No install needed.</p>
               <input className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-xs text-white/90 outline-none ring-1 ring-white/10" readOnly value={link} onFocus={(e) => e.target.select()} />
@@ -316,7 +315,7 @@ export default function GroupPage() {
               <button className="btn !px-4">Add</button>
             </form>
             {isAdmin ? (
-              <button className="btn-ghost w-full !text-rose-600" onClick={async () => {
+              <button className="btn-ghost w-full !text-rose-600 !shadow-[inset_0_0_0_1px_var(--error)]" onClick={async () => {
                 if (confirm('Delete this group and all its expenses forever?')) { await supabase.from('groups').delete().eq('id', id); nav('/') }
               }}>Delete group</button>
             ) : (
@@ -331,10 +330,10 @@ export default function GroupPage() {
       <ExpenseSheet expense={expenses.find((x) => x.id === openId) ?? null} names={names} cur={cur} me={me} isAdmin={!!isAdmin} onClose={() => setOpenId(null)} onChanged={load} />
 
       <motion.nav initial={{ y: 120 }} animate={{ y: 0 }} transition={{ ...spring, delay: 0.2 }} className="no-print fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-md items-center justify-around rounded-[1.75rem] bg-white/90 px-2 py-2 shadow-[0_10px_40px_rgba(15,23,42,.18)] ring-1 ring-slate-900/5 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-md items-center justify-around rounded-full bg-white/80 px-2 py-2 shadow-[0_4px_24px_rgba(0,0,0,.08)] ring-1 ring-[var(--border)] backdrop-blur-xl">
           {tabs.slice(0, 2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
-          <motion.div className="-mt-9" whileTap={{ scale: 0.82 }} whileHover={{ scale: 1.08, rotate: 90 }} transition={spring}>
-            <Link to={`/g/${id}/add`} aria-label="Add expense" className="pulse-ring relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-xl shadow-emerald-500/40 ring-4 ring-[var(--app-bg)]">{Icon.plus}</Link>
+          <motion.div className="-mt-8" whileTap={{ scale: 0.82 }} whileHover={{ scale: 1.08, rotate: 90 }} transition={spring}>
+            <Link to={`/g/${id}/add`} aria-label="Add expense" className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-[0_8px_20px_rgba(0,113,227,.35)] ring-4 ring-[var(--app-bg)]">{Icon.plus}</Link>
           </motion.div>
           {tabs.slice(2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
         </div>
@@ -345,8 +344,8 @@ export default function GroupPage() {
 
 function DockBtn({ t, active, onClick }: { t: { label: string; icon: ReactElement }; active: boolean; onClick: () => void }) {
   return (
-    <motion.button whileTap={{ scale: 0.88 }} onClick={onClick} className={`relative flex w-16 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition-colors ${active ? 'text-emerald-600' : 'text-slate-400'}`}>
-      {active && <motion.span layoutId="dockpill" transition={spring} className="absolute inset-0 rounded-2xl bg-emerald-50" />}
+    <motion.button whileTap={{ scale: 0.88 }} onClick={onClick} className={`relative flex w-16 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition-colors ${active ? 'accent' : 'text-slate-400'}`}>
+      {active && <motion.span layoutId="dockpill" transition={spring} className="absolute inset-0 rounded-2xl bg-[rgb(var(--accent-rgb)/0.10)]" />}
       <motion.span className="relative" animate={{ y: active ? -2 : 0, scale: active ? 1.12 : 1 }} transition={spring}>{t.icon}</motion.span>
       <span className="relative">{t.label}</span>
     </motion.button>
@@ -477,7 +476,7 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
       <div className="card rise">
         <p className="mb-2 font-bold">By month</p>
         <ResponsiveContainer width="100%" height={170}>
-          <BarChart data={byMonth}><XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} /><Tooltip formatter={(v) => fmt(Number(v), cur)} cursor={{ fill: 'rgba(16,185,129,.08)' }} /><Bar dataKey="total" fill="#10b981" radius={[8, 8, 0, 0]} /></BarChart>
+          <BarChart data={byMonth}><XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} /><Tooltip formatter={(v) => fmt(Number(v), cur)} cursor={{ fill: 'rgba(0,113,227,.08)' }} /><Bar dataKey="total" fill="#0071e3" radius={[8, 8, 0, 0]} /></BarChart>
         </ResponsiveContainer>
       </div>
       <div className="card rise">

@@ -44,12 +44,12 @@ export default function Join() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
-      <div className="rise overflow-hidden rounded-[2rem] bg-white shadow-2xl shadow-slate-900/10 ring-1 ring-slate-900/5">
-        <div className="hero-anim bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 px-6 pb-8 pt-8 text-center text-white">
-          <Logo size={56} float />
-          <p className="mt-4 text-sm text-white/80">You're invited to join</p>
-          <h1 className="text-3xl font-extrabold tracking-tight">{preview.name}</h1>
-          <p className="mt-1 text-sm text-white/80">{preview.member_count} member{preview.member_count === 1 ? '' : 's'} · {preview.currency}</p>
+      <div className="rise overflow-hidden rounded-xl bg-white ring-1 ring-[var(--border)]">
+        <div className="px-6 pb-4 pt-8 text-center">
+          <Logo size={56} />
+          <p className="mt-4 text-[15px] text-slate-500">You're invited to join</p>
+          <h1 className="text-[32px] font-bold tracking-[-0.02em]">{preview.name}</h1>
+          <p className="mt-1 text-sm text-slate-500">{preview.member_count} member{preview.member_count === 1 ? '' : 's'} · {preview.currency}</p>
         </div>
         <div className="space-y-3 p-6">
           {session ? (
@@ -61,7 +61,7 @@ export default function Join() {
                 <button className="btn w-full" disabled={busy}>Join as guest</button>
               </form>
               <Link to="/login" state={{ from: `/join/${code}` }} className="block text-center text-sm text-slate-500">
-                Already have an account? <span className="font-semibold text-emerald-600">Sign in</span>
+                Already have an account? <span className="accent font-bold">Sign in</span>
               </Link>
             </>
           )}

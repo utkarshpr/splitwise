@@ -32,8 +32,8 @@ export default function Login() {
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
       <div className="rise mb-8 text-center">
-        <Logo size={72} float />
-        <h1 className="mt-5 text-3xl font-extrabold tracking-tight">Split<span className="text-emerald-500">It</span></h1>
+        <Logo size={72} />
+        <h1 className="mt-5 text-[40px] font-bold tracking-[-0.02em]">Split<span className="accent">It</span></h1>
         <p className="mt-1 text-slate-500">Shared expenses, beautifully simple.</p>
       </div>
       <form onSubmit={submit} className="card rise space-y-3 !p-5" style={{ animationDelay: '.08s' }}>
@@ -44,7 +44,7 @@ export default function Login() {
         {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
         <button className="btn w-full" disabled={busy}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
         <button type="button" className="w-full pt-1 text-sm text-slate-500" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
-          {mode === 'in' ? 'New here? ' : 'Have an account? '}<span className="font-semibold text-emerald-600">{mode === 'in' ? 'Create account' : 'Sign in'}</span>
+          {mode === 'in' ? 'New here? ' : 'Have an account? '}<span className="accent font-bold">{mode === 'in' ? 'Create account' : 'Sign in'}</span>
         </button>
       </form>
     </div>

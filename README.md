@@ -27,3 +27,10 @@ In-app alerts work once you tap *Settings → Enable notifications*. For alerts 
    `supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:you@example.com`
 4. Supabase → Database → Webhooks → create a webhook on table `activity`, event **Insert**, calling the `notify` function.
 iPhone: push works only after "Add to Home Screen".
+
+## Design
+Apple Minimal system: flat surfaces, hairline borders, one blue accent (#0071E3), pill buttons, sentence-case type.
+Light by default; the sun/moon button (top right of every main screen, and Settings → Appearance) switches theme.
+
+## Visual preview without Supabase
+`npx vite --config vite.demo.config.ts --port 5174` runs the UI against an in-memory demo backend (`src/demo/fake.ts`).

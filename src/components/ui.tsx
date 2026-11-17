@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, animate, motion } from 'motion/react'
+import { setTheme } from '../lib/theme'
 
-const PAIRS = [
-  ['#10b981', '#06b6d4'], ['#6366f1', '#a855f7'], ['#f59e0b', '#ef4444'], ['#ec4899', '#f43f5e'],
-  ['#0ea5e9', '#6366f1'], ['#84cc16', '#10b981'], ['#f97316', '#eab308'], ['#14b8a6', '#3b82f6'],
-]
+const PAIRS = ['#0071e3', '#34c759', '#ff9f0a', '#af52de', '#ff375f', '#5ac8fa', '#30b0c7', '#8e8e93']
 
 export function Avatar({ name, size = 36, ring = false }: { name: string; size?: number; ring?: boolean }) {
   let h = 0
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  const [a, b] = PAIRS[h % PAIRS.length]
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${ring ? 'ring-2 ring-white' : ''}`}
-      style={{ width: size, height: size, fontSize: size * 0.4, background: `linear-gradient(135deg, ${a}, ${b})` }}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${ring ? 'ring-2 ring-[var(--app-bg)]' : ''}`}
+      style={{ width: size, height: size, fontSize: size * 0.42, background: PAIRS[h % PAIRS.length] }}
     >
       {(name.trim()[0] ?? '?').toUpperCase()}
     </span>
@@ -44,9 +41,25 @@ export function CatIcon({ category, size = 44 }: { category: string; size?: numb
 
 export function Logo({ size = 56, float = false }: { size?: number; float?: boolean }) {
   return (
-    <span className={`${float ? 'logo-float ' : ''}inline-flex items-center justify-center rounded-[28%] bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white shadow-xl shadow-emerald-500/30`} style={{ width: size, height: size, fontSize: size * 0.55, fontWeight: 800 }}>
+    <span className={`${float ? 'logo-float ' : ''}inline-flex items-center justify-center text-white`}
+      style={{ width: size, height: size, borderRadius: '24%', fontSize: size * 0.56, fontWeight: 600, background: '#0071e3' }}>
       ₹
     </span>
+  )
+}
+
+export function ThemeToggle({ className = '' }: { className?: string; tone?: 'glass' | 'page' }) {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
+  const flip = () => { const n = dark ? 'light' : 'dark'; setTheme(n); setDark(!dark) }
+  return (
+    <motion.button type="button" onClick={flip} whileTap={{ scale: 0.8, rotate: 25 }} aria-label="Toggle theme"
+      className={`flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg text-[var(--fg)] ring-1 ring-[var(--border)] ${className}`}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span key={dark ? 'm' : 's'} initial={{ opacity: 0, rotate: -90, scale: 0.5 }} animate={{ opacity: 1, rotate: 0, scale: 1 }} exit={{ opacity: 0, rotate: 90, scale: 0.5 }} transition={{ duration: 0.2 }}>
+          {dark ? '🌙' : '☀️'}
+        </motion.span>
+      </AnimatePresence>
+    </motion.button>
   )
 }
 
@@ -107,7 +120,7 @@ export function ToastHost() {
 
 export async function burst() {
   const confetti = (await import('canvas-confetti')).default
-  const colors = ['#10b981', '#06b6d4', '#6366f1', '#f59e0b', '#ec4899']
+  const colors = ['#0071e3', '#34c759', '#ff9f0a', '#af52de', '#ff375f']
   confetti({ particleCount: 90, spread: 75, origin: { y: 0.65 }, colors, scalar: 0.9 })
   setTimeout(() => confetti({ particleCount: 50, angle: 60, spread: 60, origin: { x: 0, y: 0.7 }, colors }), 150)
   setTimeout(() => confetti({ particleCount: 50, angle: 120, spread: 60, origin: { x: 1, y: 0.7 }, colors }), 150)

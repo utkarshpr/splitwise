@@ -231,7 +231,7 @@ export default function AddExpense() {
       </div>
       <form onSubmit={submit} className="space-y-4 px-4">
         {!editing && (
-          <div className="rise flex gap-2 rounded-2xl bg-gradient-to-r from-indigo-500/10 to-emerald-500/10 p-2 ring-1 ring-indigo-500/20">
+          <div className="rise flex gap-2 rounded-2xl bg-white p-2 ring-1 ring-[var(--border)]">
             <span className="pl-2 pt-2.5">✨</span>
             <input className="flex-1 bg-transparent px-1 py-2 text-sm outline-none placeholder:text-slate-400" placeholder="Quick add: dinner 1200 with Rahul and Priya, I paid"
               value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyQuick() } }} />
@@ -244,9 +244,9 @@ export default function AddExpense() {
           <div className="mt-1 flex items-center justify-center gap-2">
             <span className="text-3xl font-bold text-slate-300">{currency === 'INR' ? '₹' : ''}</span>
             {mode === 'items' ? (
-              <span className="text-5xl font-extrabold tracking-tight">{total || 0}</span>
+              <span className="text-[56px] font-bold leading-none tracking-[-0.02em]">{total || 0}</span>
             ) : (
-              <input className="w-44 bg-transparent text-center text-5xl font-extrabold tracking-tight outline-none placeholder:text-slate-300" type="number" step="0.01" min="0" inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!editing} />
+              <input className="w-44 bg-transparent text-center text-[56px] font-bold leading-none tracking-[-0.02em] outline-none placeholder:text-slate-300" type="number" step="0.01" min="0" inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!editing} />
             )}
             {!editing && <select className="rounded-xl bg-slate-100 px-2 py-1 text-sm font-semibold outline-none" value={currency} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>}
           </div>
@@ -258,7 +258,7 @@ export default function AddExpense() {
           <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Category</p>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
             {CATEGORIES.map((c) => (
-              <button type="button" key={c} onClick={() => setCategory(c)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium capitalize transition active:scale-90 ${category === c ? 'bg-slate-900 text-white shadow-lg' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
+              <button type="button" key={c} onClick={() => setCategory(c)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium capitalize transition active:scale-90 ${category === c ? 'bg-[var(--accent)] text-[var(--sheet-bg)] shadow-lg' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
                 <span>{CAT[c]?.icon}</span>{c}
               </button>
             ))}
@@ -278,8 +278,8 @@ export default function AddExpense() {
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Split</p>
           <div className="flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
             {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
-              <button type="button" key={m} onClick={() => setMode(m)} className={`relative flex-1 rounded-xl py-2 font-semibold ${mode === m ? 'text-emerald-600' : 'text-slate-500'}`}>
-                {mode === m && <motion.span layoutId="modepill" transition={spring} className="absolute inset-0 rounded-xl bg-white shadow" />}
+              <button type="button" key={m} onClick={() => setMode(m)} className={`relative flex-1 rounded-xl py-2 font-semibold ${mode === m ? 'accent' : 'text-slate-500'}`}>
+                {mode === m && <motion.span layoutId="modepill" transition={spring} className="pill-on absolute inset-0 rounded-xl" />}
                 <span className="relative">{MODE_LABEL[m]}</span>
               </button>
             ))}
@@ -290,7 +290,7 @@ export default function AddExpense() {
                 <button type="button" onClick={() => setSel({ ...sel, [m.user_id]: !sel[m.user_id] })} className="flex flex-1 items-center gap-3 text-left">
                   <Avatar name={m.profiles.name} size={38} />
                   <span className="flex-1 font-medium">{nameOf(m)}</span>
-                  <motion.span animate={{ scale: sel[m.user_id] ? [1, 1.35, 1] : 1, backgroundColor: sel[m.user_id] ? '#10b981' : '#cbd5e1' }} transition={{ duration: 0.3 }} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white">{sel[m.user_id] ? '✓' : ''}</motion.span>
+                  <motion.span animate={{ scale: sel[m.user_id] ? [1, 1.35, 1] : 1, backgroundColor: sel[m.user_id] ? '#0071e3' : '#d2d2d7' }} transition={{ duration: 0.3 }} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white">{sel[m.user_id] ? '✓' : ''}</motion.span>
                 </button>
                 <AnimatePresence initial={false}>
                   {sel[m.user_id] && (mode === 'exact' || mode === 'percent' || mode === 'shares') && (

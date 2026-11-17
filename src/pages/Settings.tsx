@@ -13,7 +13,7 @@ import type { Group } from '../lib/types'
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rise">
-      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{title}</h2>
+      <h2 className="label mb-2 px-1">{title}</h2>
       <div className="card space-y-3">{children}</div>
     </section>
   )
@@ -117,7 +117,7 @@ export default function Settings() {
       <Section title="Appearance">
         <div className="flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
           {(['system', 'light', 'dark'] as Theme[]).map((t) => (
-            <button key={t} onClick={() => pickTheme(t)} className={`flex-1 rounded-xl py-2 font-semibold capitalize ${theme === t ? 'bg-white text-emerald-600 shadow' : 'text-slate-500'}`}>{t === 'system' ? 'Auto' : t}</button>
+            <button key={t} onClick={() => pickTheme(t)} className={`flex-1 rounded-xl py-2 font-semibold capitalize ${theme === t ? 'pill-on' : 'text-slate-500'}`}>{t === 'system' ? 'Auto' : t}</button>
           ))}
         </div>
       </Section>
@@ -139,7 +139,7 @@ export default function Settings() {
         </div>
       </Section>
 
-      <button className="btn-ghost w-full !text-rose-500" onClick={async () => { await supabase.auth.signOut(); nav('/login') }}>Sign out</button>
+      <button className="btn-ghost w-full !text-rose-500 !shadow-[inset_0_0_0_1px_var(--error)]" onClick={async () => { await supabase.auth.signOut(); nav('/login') }}>Sign out</button>
     </div>
   )
 }

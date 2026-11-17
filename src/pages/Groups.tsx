@@ -1,27 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { motion } from 'motion/react'
-import { Avatar, Logo, Skeleton, burst, toast } from '../components/ui'
+import { fmt } from '../lib/money'
+import { AnimatedNumber, Avatar, Logo, Skeleton, ThemeToggle, burst, toast } from '../components/ui'
 import type { Group } from '../lib/types'
 
-const GRADS = [
-  'from-emerald-400 to-teal-500', 'from-indigo-400 to-purple-500', 'from-amber-400 to-rose-500',
-  'from-sky-400 to-indigo-500', 'from-pink-400 to-rose-500', 'from-lime-400 to-emerald-500',
-]
+const GRADS = ['bg-[#0071e3]', 'bg-[#34c759]', 'bg-[#ff9f0a]', 'bg-[#af52de]', 'bg-[#ff375f]', 'bg-[#5ac8fa]']
+type Pay = { group_id: string; paid_by: string; amount: number; expense_splits: { user_id: string; amount: number }[] }
+type Set = { group_id: string; from_user: string; to_user: string; amount: number }
 
 export default function Groups() {
-  const { profile } = useAuth()
+  const { profile, session } = useAuth()
+  const me = session!.user.id
   const nav = useNavigate()
   const [groups, setGroups] = useState<Group[]>([])
+  const [pays, setPays] = useState<Pay[]>([])
+  const [sets, setSets] = useState<Set[]>([])
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
   const [loaded, setLoaded] = useState(false)
 
   const load = async () => {
-    const { data } = await supabase.from('groups').select('*').order('created_at', { ascending: false })
-    setGroups(data ?? []); setLoaded(true)
+    const [g, e, s] = await Promise.all([
+      supabase.from('groups').select('*').order('created_at', { ascending: false }),
+      supabase.from('expenses').select('group_id, paid_by, amount, expense_splits(user_id, amount)'),
+      supabase.from('settlements').select('group_id, from_user, to_user, amount'),
+    ])
+    setGroups(g.data ?? []); setPays((e.data ?? []) as Pay[]); setSets((s.data ?? []) as Set[]); setLoaded(true)
   }
   useEffect(() => {
     load()
@@ -29,6 +36,22 @@ export default function Groups() {
     const last = localStorage.getItem('lastGroup')
     if (new URLSearchParams(location.search).get('add') && last) nav(`/g/${last}/add`, { replace: true })
   }, [])
+
+  const nets = useMemo(() => {
+    const n: Record<string, number> = {}
+    for (const p of pays) {
+      if (p.paid_by === me) n[p.group_id] = (n[p.group_id] ?? 0) + p.amount
+      for (const sp of p.expense_splits) if (sp.user_id === me) n[p.group_id] = (n[p.group_id] ?? 0) - sp.amount
+    }
+    for (const s of sets) {
+      if (s.from_user === me) n[s.group_id] = (n[s.group_id] ?? 0) + s.amount
+      if (s.to_user === me) n[s.group_id] = (n[s.group_id] ?? 0) - s.amount
+    }
+    return n
+  }, [pays, sets, me])
+  const owed = Object.values(nets).filter((v) => v > 0.005).reduce((a, b) => a + b, 0)
+  const owe = -Object.values(nets).filter((v) => v < -0.005).reduce((a, b) => a + b, 0)
+  const overall = owed - owe
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -42,47 +65,74 @@ export default function Groups() {
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
   return (
-    <div className="mx-auto max-w-lg px-4 pb-10 pt-5">
-      <header className="rise mb-6 flex items-center justify-between">
+    <div className="mx-auto max-w-lg px-4 pb-12 pt-5">
+      <header className="rise mb-5 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Logo size={40} float />
+          <Logo size={40} />
           <div>
-            <p className="text-xs text-slate-500">{greet}</p>
+            <p className="text-[13px] text-slate-500">{greet}</p>
             <h1 className="text-xl font-extrabold leading-tight tracking-tight">{profile?.name ?? 'there'}</h1>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <Link to="/settings" aria-label="Settings" className="flex items-center gap-2">
-            {profile && <Avatar name={profile.name} size={38} />}
-            <span className="text-xl text-slate-400">⚙︎</span>
+        <div className="flex items-center gap-2">
+          <ThemeToggle tone="page" />
+          <Link to="/settings" aria-label="Settings" className="flex items-center gap-1.5">
+            {profile && <Avatar name={profile.name} size={40} />}
           </Link>
         </div>
       </header>
 
-      <form onSubmit={create} className="rise card mb-6 flex gap-2 !p-2" style={{ animationDelay: '.05s' }}>
-        <input className="!bg-transparent !ring-0 input" placeholder="Start a new group…  e.g. Goa trip" value={name} onChange={(e) => setName(e.target.value)} />
+      <section className="rise mb-6 px-1" style={{ animationDelay: '.04s' }}>
+        <p className="text-[15px] text-slate-500">Overall balance</p>
+        <p className="text-[44px] font-bold leading-[1.1] tracking-[-0.02em]">
+          {Math.abs(overall) < 0.005 ? 'All settled up' : <><span className="text-[32px]">{overall > 0 ? '+' : '−'}</span><AnimatedNumber value={Math.abs(overall)} format={(n) => fmt(n)} /></>}
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="card !p-3">
+            <p className="text-[13px] text-slate-500">You are owed</p>
+            <p className="mt-0.5 text-xl font-semibold text-emerald-600">{fmt(owed)}</p>
+          </div>
+          <div className="card !p-3">
+            <p className="text-[13px] text-slate-500">You owe</p>
+            <p className="mt-0.5 text-xl font-semibold text-rose-500">{fmt(owe)}</p>
+          </div>
+        </div>
+      </section>
+
+      <form onSubmit={create} className="rise card mb-6 flex gap-2 !p-2" style={{ animationDelay: '.08s' }}>
+        <input className="input !shadow-none" placeholder="Start a new group…" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn !px-5">Create</button>
       </form>
       {err && <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
 
-      <h2 className="mb-3 px-1 text-sm font-semibold uppercase tracking-wider text-slate-400">Your groups</h2>
+      <h2 className="mb-3 px-1 text-[22px] font-semibold">Your groups</h2>
       <div className="space-y-3">
         {!loaded && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[88px]" />)}
-        {groups.map((g, i) => (
-          <motion.div key={g.id} initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.08 + i * 0.06 }} whileHover={{ y: -4 }} whileTap={{ scale: 0.97 }}>
-            <Link to={`/g/${g.id}`} className="card flex items-center gap-4">
-              <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${GRADS[i % GRADS.length]} text-2xl font-extrabold text-white shadow-lg shadow-slate-900/10`}>
-                {g.name[0]?.toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[17px] font-bold">{g.name}</div>
-                <div className="text-sm text-slate-500">{g.created_by === profile?.id ? 'Admin' : 'Member'} · {g.currency}</div>
-              </div>
-              <span className="text-xl text-slate-300">›</span>
-            </Link>
-          </motion.div>
-        ))}
+        {groups.map((g, i) => {
+          const n = nets[g.id] ?? 0
+          return (
+            <motion.div key={g.id} initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.1 + i * 0.06 }} whileHover={{ y: -4 }} whileTap={{ scale: 0.97 }}>
+              <Link to={`/g/${g.id}`} className="card flex items-center gap-4">
+                <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${GRADS[i % GRADS.length]} text-2xl font-semibold text-white`}>
+                  {g.name[0]?.toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[17px] font-bold">{g.name}</div>
+                  <div className="text-[13px] text-slate-500">{g.created_by === me ? 'Admin' : 'Member'} · {g.currency}</div>
+                </div>
+                <div className="text-right">
+                  {Math.abs(n) < 0.005 ? <span className="text-sm font-semibold text-slate-400">settled</span> : (
+                    <>
+                      <div className={`text-[12px] ${n > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>{n > 0 ? 'you get' : 'you owe'}</div>
+                      <div className={`font-extrabold ${n > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>{fmt(Math.abs(n))}</div>
+                    </>
+                  )}
+                </div>
+              </Link>
+            </motion.div>
+          )
+        })}
         {loaded && !groups.length && (
           <div className="card py-12 text-center">
             <div className="text-4xl">🧾</div>
