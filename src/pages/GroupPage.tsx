@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { fmt, netBalances, simplify } from '../lib/money'
+import { Avatar, CatIcon, Icon } from '../components/ui'
 import type { Expense, Group, Member, Settlement } from '../lib/types'
 
 type Tab = 'expenses' | 'balances' | 'insights' | 'members'
@@ -82,84 +83,130 @@ export default function GroupPage() {
 
   if (!group) return <div className="p-8 text-center text-slate-500">Loading…</div>
   const myNet = net[me] ?? 0
+  const status = myNet > 0.005 ? `You are owed ${fmt(myNet, cur)}` : myNet < -0.005 ? `You owe ${fmt(-myNet, cur)}` : 'You are all settled up'
+  const total = expenses.reduce((s, e) => s + e.amount, 0)
+  const grouped = expenses.reduce<Record<string, Expense[]>>((acc, e) => { (acc[e.expense_date] ??= []).push(e); return acc }, {})
+  const dateLabel = (d: string) => new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  const tabs: { key: Tab; label: string; icon: ReactElement }[] = [
+    { key: 'expenses', label: 'Expenses', icon: Icon.list },
+    { key: 'balances', label: 'Balances', icon: Icon.scale },
+    { key: 'insights', label: 'Insights', icon: Icon.chart },
+    { key: 'members', label: 'People', icon: Icon.users },
+  ]
 
   return (
-    <div className="mx-auto max-w-lg pb-24">
-      <header className="sticky top-0 z-10 bg-slate-50/95 p-4 backdrop-blur">
-        <div className="no-print flex items-center justify-between">
-          <Link to="/" className="text-slate-500">‹ Groups</Link>
-          <div className="flex gap-2">
-            <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={share}>Share</button>
-            <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={exportCsv}>CSV</button>
-            <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={() => window.print()}>PDF</button>
+    <div className="mx-auto max-w-lg pb-32">
+      <div className="p-3 pb-0">
+        <section className="rise relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 p-5 text-white shadow-xl shadow-emerald-600/20">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10" />
+          <div className="pointer-events-none absolute -bottom-12 -left-6 h-32 w-32 rounded-full bg-white/10" />
+          <div className="relative">
+            <div className="flex items-center justify-between">
+              <Link to="/" className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/20 backdrop-blur" aria-label="Back">{Icon.back}</Link>
+              <div className="flex -space-x-2">
+                {members.slice(0, 5).map((m) => <Avatar key={m.user_id} name={m.profiles.name} size={30} ring />)}
+                {members.length > 5 && <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-white/30 text-xs font-semibold ring-2 ring-white">+{members.length - 5}</span>}
+              </div>
+            </div>
+            <h1 className="mt-5 text-2xl font-extrabold tracking-tight">{group.name}</h1>
+            <p className="mt-1 text-sm text-white/75">{myNet > 0.005 ? 'You are owed' : myNet < -0.005 ? 'You owe' : 'Balance'}</p>
+            <p className="text-4xl font-extrabold tracking-tight">{myNet > 0.005 || myNet < -0.005 ? fmt(Math.abs(myNet), cur) : 'Settled ✓'}</p>
+            <p className="mt-1 text-xs text-white/70 print:hidden">{members.length} people · {fmt(total, cur)} spent in total</p>
+            <p className="hidden print:block">{status}</p>
+            <div className="no-print mt-4 flex flex-wrap gap-2">
+              <button className="chip" onClick={share}>{Icon.share} Share</button>
+              <button className="chip" onClick={exportCsv}>{Icon.download} CSV</button>
+              <button className="chip" onClick={() => window.print()}>{Icon.download} PDF</button>
+            </div>
           </div>
-        </div>
-        <h1 className="mt-2 text-2xl font-bold">{group.name}</h1>
-        <p className={`text-sm font-medium ${myNet > 0 ? 'text-emerald-600' : myNet < 0 ? 'text-rose-600' : 'text-slate-500'}`}>
-          {myNet > 0.005 ? `You are owed ${fmt(myNet, cur)}` : myNet < -0.005 ? `You owe ${fmt(-myNet, cur)}` : 'You are settled up'}
-        </p>
-        {msg && <p className="text-sm text-emerald-700">{msg}</p>}
-        <nav className="no-print mt-3 flex gap-1 rounded-xl bg-slate-200 p-1 text-sm">
-          {(['expenses', 'balances', 'insights', 'members'] as Tab[]).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`flex-1 rounded-lg py-1.5 capitalize ${tab === t ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>{t}</button>
-          ))}
-        </nav>
-      </header>
+        </section>
+        {msg && <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">{msg}</p>}
+      </div>
 
-      <main className="space-y-2 px-4">
+      <main className="space-y-3 px-4 pt-5">
         {tab === 'expenses' && (
           <>
-            {expenses.map((e) => {
-              const mine = e.expense_splits.find((s) => s.user_id === me)?.amount ?? 0
-              const lent = e.paid_by === me ? e.amount - mine : 0
-              return (
-                <div key={e.id} className="card">
-                  <div className="flex justify-between gap-2">
-                    <div>
-                      <div className="font-semibold">{e.description}{e.recurring && <span className="ml-2 rounded bg-indigo-100 px-1.5 text-xs text-indigo-700">{e.recurring}</span>}</div>
-                      <div className="text-xs text-slate-500">{e.expense_date} · {e.category} · {names[e.paid_by]} paid {fmt(e.amount, cur)}</div>
-                    </div>
-                    <div className="text-right text-sm">
-                      {e.paid_by === me ? <span className="text-emerald-600">you lent<br /><b>{fmt(lent, cur)}</b></span> : mine > 0 ? <span className="text-rose-600">you owe<br /><b>{fmt(mine, cur)}</b></span> : <span className="text-slate-400">not involved</span>}
-                    </div>
-                  </div>
-                  {e.notes && <p className="mt-1 text-xs text-slate-500">{e.notes}</p>}
-                  <div className="no-print mt-2 flex gap-3 text-xs text-slate-500">
-                    {e.receipt_path && <button className="underline" onClick={() => viewReceipt(e.receipt_path!)}>Receipt</button>}
-                    {(e.created_by === me || isAdmin) && <button className="underline text-rose-600" onClick={() => delExpense(e.id)}>Delete</button>}
-                  </div>
+            {Object.entries(grouped).map(([d, list]) => (
+              <div key={d} className="rise">
+                <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{dateLabel(d)}</p>
+                <div className="card divide-y divide-slate-100 !p-1">
+                  {list.map((e) => {
+                    const mine = e.expense_splits.find((s) => s.user_id === me)?.amount ?? 0
+                    const lent = e.paid_by === me ? e.amount - mine : 0
+                    return (
+                      <div key={e.id} className="p-3">
+                        <div className="flex items-center gap-3">
+                          <CatIcon category={e.category} />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-semibold">
+                              {e.description}
+                              {e.recurring && <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-600">{e.recurring}</span>}
+                            </div>
+                            <div className="truncate text-xs text-slate-500">{names[e.paid_by]} paid {fmt(e.amount, cur)}</div>
+                          </div>
+                          <div className="text-right">
+                            {e.paid_by === me ? (
+                              <><div className="text-[11px] font-medium text-emerald-600">you lent</div><div className="font-bold text-emerald-600">{fmt(lent, cur)}</div></>
+                            ) : mine > 0 ? (
+                              <><div className="text-[11px] font-medium text-rose-500">you owe</div><div className="font-bold text-rose-500">{fmt(mine, cur)}</div></>
+                            ) : <div className="text-xs text-slate-400">not involved</div>}
+                          </div>
+                        </div>
+                        {(e.notes || e.receipt_path || e.created_by === me || isAdmin) && (
+                          <div className="no-print mt-2 flex items-center gap-3 pl-14 text-xs text-slate-500">
+                            {e.notes && <span className="flex-1 truncate">{e.notes}</span>}
+                            {e.receipt_path && <button className="font-medium text-emerald-600" onClick={() => viewReceipt(e.receipt_path!)}>Receipt</button>}
+                            {(e.created_by === me || isAdmin) && <button className="font-medium text-rose-500" onClick={() => delExpense(e.id)}>Delete</button>}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
-              )
-            })}
-            {settlements.map((s) => (
-              <div key={s.id} className="card text-sm text-slate-600">
-                💸 {names[s.from_user]} paid {names[s.to_user]} <b>{fmt(s.amount, cur)}</b> <span className="text-xs">({s.settled_on})</span>
               </div>
             ))}
-            {!expenses.length && !settlements.length && <p className="py-10 text-center text-slate-500">No expenses yet. Tap + to add one.</p>}
+            {settlements.length > 0 && <p className="px-1 pt-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Payments</p>}
+            {settlements.map((s) => (
+              <div key={s.id} className="card flex items-center gap-3 !py-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-xl">💸</span>
+                <div className="flex-1 text-sm"><b>{names[s.from_user]}</b> paid <b>{names[s.to_user]}</b><div className="text-xs text-slate-500">{dateLabel(s.settled_on)}</div></div>
+                <b className="text-emerald-600">{fmt(s.amount, cur)}</b>
+              </div>
+            ))}
+            {!expenses.length && !settlements.length && (
+              <div className="card py-12 text-center"><div className="text-4xl">🧾</div><p className="mt-3 font-semibold">No expenses yet</p><p className="text-sm text-slate-500">Tap the + button to add the first one.</p></div>
+            )}
           </>
         )}
 
         {tab === 'balances' && (
           <>
-            <div className="card">
+            <div className="card rise divide-y divide-slate-100 !p-1">
               {members.map((m) => (
-                <div key={m.user_id} className="flex justify-between py-1.5">
-                  <span>{names[m.user_id]}</span>
-                  <b className={net[m.user_id] > 0.005 ? 'text-emerald-600' : net[m.user_id] < -0.005 ? 'text-rose-600' : 'text-slate-400'}>
+                <div key={m.user_id} className="flex items-center gap-3 p-3">
+                  <Avatar name={m.profiles.name} size={40} />
+                  <span className="flex-1 font-medium">{names[m.user_id]}</span>
+                  <b className={net[m.user_id] > 0.005 ? 'text-emerald-600' : net[m.user_id] < -0.005 ? 'text-rose-500' : 'text-slate-400'}>
                     {net[m.user_id] > 0.005 ? `gets ${fmt(net[m.user_id], cur)}` : net[m.user_id] < -0.005 ? `owes ${fmt(-net[m.user_id], cur)}` : 'settled'}
                   </b>
                 </div>
               ))}
             </div>
-            <h2 className="pt-2 font-semibold">Simplified payments</h2>
+            <p className="px-1 pt-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Suggested payments</p>
             {plan.map((p, i) => (
-              <div key={i} className="card flex items-center justify-between">
-                <span>{names[p.from]} → {names[p.to]}: <b>{fmt(p.amount, cur)}</b></span>
-                <button className="btn !py-1.5 text-sm" onClick={() => settle(p.from, p.to, p.amount)}>Settle</button>
+              <div key={i} className="card rise flex items-center gap-3">
+                <div className="flex -space-x-2">
+                  <Avatar name={members.find((m) => m.user_id === p.from)?.profiles.name ?? '?'} size={36} ring />
+                  <Avatar name={members.find((m) => m.user_id === p.to)?.profiles.name ?? '?'} size={36} ring />
+                </div>
+                <div className="min-w-0 flex-1 text-sm">
+                  <div className="truncate"><b>{names[p.from]}</b> → <b>{names[p.to]}</b></div>
+                  <div className="font-bold text-emerald-600">{fmt(p.amount, cur)}</div>
+                </div>
+                <button className="btn !px-4 !py-2 text-sm" onClick={() => settle(p.from, p.to, p.amount)}>Settle</button>
               </div>
             ))}
-            {!plan.length && <p className="py-6 text-center text-slate-500">Everyone is settled up 🎉</p>}
+            {!plan.length && <div className="card py-10 text-center"><div className="text-4xl">🎉</div><p className="mt-2 font-semibold">Everyone is settled up</p></div>}
           </>
         )}
 
@@ -167,29 +214,34 @@ export default function GroupPage() {
 
         {tab === 'members' && (
           <>
-            <div className="card space-y-1">
-              <p className="text-sm font-medium">Invite link</p>
-              <input className="input text-xs" readOnly value={link} onFocus={(e) => e.target.select()} />
-              <div className="flex gap-2 pt-1">
-                <button className="btn !py-1.5 text-sm" onClick={share}>Share link</button>
+            <div className="rise rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white shadow-xl shadow-slate-900/20">
+              <p className="text-sm font-semibold">Invite friends</p>
+              <p className="mb-3 text-xs text-white/60">Anyone with this link can open it in a browser and join. No install needed.</p>
+              <input className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-xs text-white/90 outline-none ring-1 ring-white/10" readOnly value={link} onFocus={(e) => e.target.select()} />
+              <div className="mt-3 flex gap-2">
+                <button className="btn !py-2 text-sm" onClick={share}>{Icon.share} Share link</button>
                 {isAdmin && (
-                  <button className="btn-ghost !py-1.5 text-sm" onClick={async () => {
+                  <button className="chip" onClick={async () => {
                     if (!confirm('Old link will stop working. Continue?')) return
                     await supabase.rpc('regenerate_invite', { gid: id }); load()
                   }}>Reset link</button>
                 )}
               </div>
             </div>
-            {members.map((m) => (
-              <div key={m.user_id} className="card flex items-center justify-between">
-                <span>{names[m.user_id]} {m.role === 'admin' && <span className="ml-1 rounded bg-emerald-100 px-1.5 text-xs text-emerald-700">admin</span>}</span>
-                {isAdmin && m.user_id !== me && (
-                  <button className="text-sm text-rose-600 underline" onClick={async () => {
-                    if (confirm(`Remove ${m.profiles.name}?`)) { await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', m.user_id); load() }
-                  }}>Remove</button>
-                )}
-              </div>
-            ))}
+            <div className="card divide-y divide-slate-100 !p-1">
+              {members.map((m) => (
+                <div key={m.user_id} className="flex items-center gap-3 p-3">
+                  <Avatar name={m.profiles.name} size={40} />
+                  <span className="flex-1 font-medium">{names[m.user_id]}</span>
+                  {m.role === 'admin' && <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">Admin</span>}
+                  {isAdmin && m.user_id !== me && (
+                    <button className="text-sm font-medium text-rose-500" onClick={async () => {
+                      if (confirm(`Remove ${m.profiles.name}?`)) { await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', m.user_id); load() }
+                    }}>Remove</button>
+                  )}
+                </div>
+              ))}
+            </div>
             {isAdmin ? (
               <button className="btn-ghost w-full !text-rose-600" onClick={async () => {
                 if (confirm('Delete this group and all its expenses forever?')) { await supabase.from('groups').delete().eq('id', id); nav('/') }
@@ -203,8 +255,22 @@ export default function GroupPage() {
         )}
       </main>
 
-      <Link to={`/g/${id}/add`} className="no-print fixed bottom-6 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-3xl text-white shadow-lg" aria-label="Add expense">+</Link>
+      <nav className="no-print fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-md items-center justify-around rounded-[1.75rem] bg-white/90 px-2 py-2 shadow-[0_10px_40px_rgba(15,23,42,.18)] ring-1 ring-slate-900/5 backdrop-blur-xl">
+          {tabs.slice(0, 2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
+          <Link to={`/g/${id}/add`} aria-label="Add expense" className="-mt-9 flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-xl shadow-emerald-500/40 ring-4 ring-[#f5f7fb] transition active:scale-90">{Icon.plus}</Link>
+          {tabs.slice(2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
+        </div>
+      </nav>
     </div>
+  )
+}
+
+function DockBtn({ t, active, onClick }: { t: { label: string; icon: ReactElement }; active: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className={`flex w-16 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition ${active ? 'text-emerald-600' : 'text-slate-400'}`}>
+      {t.icon}{t.label}
+    </button>
   )
 }
 
@@ -212,7 +278,7 @@ function Insights({ expenses, names, cur }: { expenses: Expense[]; names: Record
   const byCat = useMemo(() => {
     const m: Record<string, number> = {}
     expenses.forEach((e) => { m[e.category] = (m[e.category] ?? 0) + e.amount })
-    return Object.entries(m).map(([name, value]) => ({ name, value }))
+    return Object.entries(m).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
   }, [expenses])
   const byMonth = useMemo(() => {
     const m: Record<string, number> = {}
@@ -222,28 +288,38 @@ function Insights({ expenses, names, cur }: { expenses: Expense[]; names: Record
   const byPayer = useMemo(() => {
     const m: Record<string, number> = {}
     expenses.forEach((e) => { m[e.paid_by] = (m[e.paid_by] ?? 0) + e.amount })
-    return Object.entries(m)
+    return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [expenses])
   const total = expenses.reduce((s, e) => s + e.amount, 0)
-  if (!expenses.length) return <p className="py-10 text-center text-slate-500">Add expenses to see insights.</p>
+  if (!expenses.length) return <div className="card py-12 text-center"><div className="text-4xl">📊</div><p className="mt-2 font-semibold">Nothing to show yet</p><p className="text-sm text-slate-500">Add expenses to see insights.</p></div>
   return (
     <>
-      <div className="card text-center"><p className="text-sm text-slate-500">Total spent</p><p className="text-2xl font-bold">{fmt(total, cur)}</p></div>
-      <div className="card">
-        <p className="mb-1 font-semibold">By category</p>
-        <ResponsiveContainer width="100%" height={200}>
-          <PieChart><Pie data={byCat} dataKey="value" nameKey="name" outerRadius={80} label={(d) => d.name}>{byCat.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip formatter={(v) => fmt(Number(v), cur)} /></PieChart>
+      <div className="card rise text-center"><p className="text-sm text-slate-500">Total spent</p><p className="text-3xl font-extrabold tracking-tight">{fmt(total, cur)}</p></div>
+      <div className="card rise">
+        <p className="mb-2 font-bold">By category</p>
+        <ResponsiveContainer width="100%" height={190}>
+          <PieChart><Pie data={byCat} dataKey="value" nameKey="name" innerRadius={52} outerRadius={82} paddingAngle={3} stroke="none">{byCat.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip formatter={(v) => fmt(Number(v), cur)} /></PieChart>
+        </ResponsiveContainer>
+        <div className="mt-1 space-y-1.5">
+          {byCat.map((c, i) => (
+            <div key={c.name} className="flex items-center gap-2 text-sm">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />
+              <span className="flex-1 capitalize">{c.name}</span>
+              <span className="text-slate-400">{Math.round((c.value / total) * 100)}%</span>
+              <b>{fmt(c.value, cur)}</b>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="card rise">
+        <p className="mb-2 font-bold">By month</p>
+        <ResponsiveContainer width="100%" height={170}>
+          <BarChart data={byMonth}><XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} /><Tooltip formatter={(v) => fmt(Number(v), cur)} cursor={{ fill: 'rgba(16,185,129,.08)' }} /><Bar dataKey="total" fill="#10b981" radius={[8, 8, 0, 0]} /></BarChart>
         </ResponsiveContainer>
       </div>
-      <div className="card">
-        <p className="mb-1 font-semibold">By month</p>
-        <ResponsiveContainer width="100%" height={180}>
-          <BarChart data={byMonth}><XAxis dataKey="month" fontSize={11} /><Tooltip formatter={(v) => fmt(Number(v), cur)} /><Bar dataKey="total" fill="#10b981" radius={[6, 6, 0, 0]} /></BarChart>
-        </ResponsiveContainer>
-      </div>
-      <div className="card">
-        <p className="mb-1 font-semibold">Who paid</p>
-        {byPayer.map(([u, v]) => <div key={u} className="flex justify-between py-0.5 text-sm"><span>{names[u]}</span><b>{fmt(v, cur)}</b></div>)}
+      <div className="card rise">
+        <p className="mb-2 font-bold">Who paid</p>
+        {byPayer.map(([u, v]) => <div key={u} className="flex items-center gap-3 py-1.5"><Avatar name={names[u] ?? '?'} size={32} /><span className="flex-1">{names[u]}</span><b>{fmt(v, cur)}</b></div>)}
       </div>
     </>
   )

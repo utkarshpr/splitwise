@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { convertToInr, distribute, fmt } from '../lib/money'
 import { saveExpense } from '../lib/queue'
 import { CATEGORIES, type Member } from '../lib/types'
+import { Avatar, CAT, Icon } from '../components/ui'
 
 type Mode = 'equal' | 'exact' | 'percent' | 'shares'
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'THB']
@@ -112,63 +113,94 @@ export default function AddExpense() {
     }
   }
 
-  const unit = mode === 'percent' ? '%' : mode === 'shares' ? 'shares' : '₹'
+  const unit = mode === 'percent' ? '%' : mode === 'shares' ? 'sh' : currency === 'INR' ? '₹' : currency
 
   return (
-    <div className="mx-auto max-w-lg p-4 pb-12">
-      <Link to={`/g/${id}`} className="text-slate-500">‹ Back</Link>
-      <h1 className="my-3 text-2xl font-bold">Add expense</h1>
-      <form onSubmit={submit} className="space-y-3">
-        <div className="card space-y-2">
-          <input className="input" placeholder="Description" value={desc} onChange={(e) => setDesc(e.target.value)} required />
-          <div className="flex gap-2">
-            <input className="input" type="number" step="0.01" min="0" inputMode="decimal" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-            <select className="input !w-28" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
+    <div className="mx-auto max-w-lg pb-32">
+      <div className="flex items-center gap-3 p-4">
+        <Link to={`/g/${id}`} className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5" aria-label="Back">{Icon.back}</Link>
+        <h1 className="text-xl font-extrabold tracking-tight">New expense</h1>
+      </div>
+      <form onSubmit={submit} className="space-y-4 px-4">
+        <div className="card rise text-center !py-6">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Amount</p>
+          <div className="mt-1 flex items-center justify-center gap-2">
+            <span className="text-3xl font-bold text-slate-300">{currency === 'INR' ? '₹' : ''}</span>
+            <input className="w-44 bg-transparent text-center text-5xl font-extrabold tracking-tight outline-none placeholder:text-slate-200" type="number" step="0.01" min="0" inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus />
+            <select className="rounded-xl bg-slate-100 px-2 py-1 text-sm font-semibold outline-none" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
           </div>
-          {currency !== 'INR' && <p className="text-xs text-slate-500">Will be converted to INR at today's rate.</p>}
-          <div className="flex gap-2">
-            <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
-            <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <label className="block text-sm text-slate-600">Paid by
-            <select className="input mt-1" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m)}</option>)}</select>
-          </label>
+          {currency !== 'INR' && <p className="mt-2 text-xs text-slate-500">Converted to INR at today's rate on save.</p>}
+          <input className="mx-auto mt-4 block w-full max-w-xs border-b border-slate-200 bg-transparent pb-2 text-center text-lg font-medium outline-none placeholder:text-slate-300 focus:border-emerald-500" placeholder="What was it for?" value={desc} onChange={(e) => setDesc(e.target.value)} required />
         </div>
 
-        <div className="card space-y-2">
-          <div className="flex gap-1 rounded-xl bg-slate-100 p-1 text-sm">
-            {(['equal', 'exact', 'percent', 'shares'] as Mode[]).map((m) => (
-              <button type="button" key={m} onClick={() => setMode(m)} className={`flex-1 rounded-lg py-1.5 capitalize ${mode === m ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>{m === 'equal' ? 'Equally' : m}</button>
+        <div className="rise">
+          <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Category</p>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+            {CATEGORIES.map((c) => (
+              <button type="button" key={c} onClick={() => setCategory(c)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium capitalize transition ${category === c ? 'bg-slate-900 text-white shadow-lg' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
+                <span>{CAT[c]?.icon}</span>{c}
+              </button>
             ))}
           </div>
-          {members.map((m) => (
-            <div key={m.user_id} className="flex items-center gap-2">
-              <input type="checkbox" className="h-5 w-5 accent-emerald-500" checked={!!sel[m.user_id]} onChange={(e) => setSel({ ...sel, [m.user_id]: e.target.checked })} />
-              <span className="flex-1">{nameOf(m)}</span>
-              {sel[m.user_id] && mode !== 'equal' && (
-                <div className="flex items-center gap-1">
-                  <input className="input !w-24 !py-1.5 text-right" type="number" step="0.01" inputMode="decimal" value={vals[m.user_id] ?? ''} onChange={(e) => setVals({ ...vals, [m.user_id]: e.target.value })} placeholder={mode === 'shares' ? '1' : '0'} />
-                  <span className="w-10 text-xs text-slate-500">{unit}</span>
-                </div>
-              )}
-              {sel[m.user_id] && mode !== 'exact' && <span className="w-20 text-right text-sm text-slate-500">{fmt(preview[m.user_id] ?? 0, currency)}</span>}
-            </div>
-          ))}
         </div>
 
-        <div className="card space-y-2">
-          <textarea className="input" rows={2} placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          <select className="input" value={recurring} onChange={(e) => setRecurring(e.target.value as '' | 'weekly' | 'monthly')}>
-            <option value="">Does not repeat</option><option value="weekly">Repeats weekly</option><option value="monthly">Repeats monthly</option>
-          </select>
-          <label className="block text-sm text-slate-600">Receipt photo (auto-reads the total)
-            <input className="mt-1 block w-full text-sm" type="file" accept="image/*" capture="environment" onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
+        <div className="card rise grid grid-cols-2 gap-3">
+          <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Paid by
+            <select className="input mt-1 !text-slate-900 normal-case tracking-normal" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m)}</option>)}</select>
           </label>
-          {ocrBusy && <p className="text-xs text-slate-500">Reading receipt…</p>}
+          <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Date
+            <input className="input mt-1 !text-slate-900" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
         </div>
 
-        {err && <p className="text-sm text-rose-600">{err}</p>}
-        <button className="btn w-full" disabled={busy || ocrBusy}>{busy ? 'Saving…' : 'Save expense'}</button>
+        <div className="card rise space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Split</p>
+          <div className="flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
+            {(['equal', 'exact', 'percent', 'shares'] as Mode[]).map((m) => (
+              <button type="button" key={m} onClick={() => setMode(m)} className={`flex-1 rounded-xl py-2 font-semibold capitalize transition ${mode === m ? 'bg-white text-emerald-600 shadow' : 'text-slate-500'}`}>{m === 'equal' ? 'Equal' : m}</button>
+            ))}
+          </div>
+          <div className="space-y-1">
+            {members.map((m) => (
+              <div key={m.user_id} className={`flex items-center gap-3 rounded-2xl p-2 transition ${sel[m.user_id] ? 'bg-emerald-50/60' : ''}`}>
+                <button type="button" onClick={() => setSel({ ...sel, [m.user_id]: !sel[m.user_id] })} className="flex flex-1 items-center gap-3 text-left">
+                  <Avatar name={m.profiles.name} size={38} />
+                  <span className="flex-1 font-medium">{nameOf(m)}</span>
+                  <span className={`flex h-6 w-6 items-center justify-center rounded-full text-sm text-white ${sel[m.user_id] ? 'bg-emerald-500' : 'bg-slate-200'}`}>{sel[m.user_id] ? '✓' : ''}</span>
+                </button>
+                {sel[m.user_id] && mode !== 'equal' && (
+                  <div className="flex items-center gap-1">
+                    <input className="w-20 rounded-xl bg-white px-2 py-1.5 text-right text-sm outline-none ring-1 ring-slate-200 focus:ring-2 focus:ring-emerald-500" type="number" step="0.01" inputMode="decimal" value={vals[m.user_id] ?? ''} onChange={(e) => setVals({ ...vals, [m.user_id]: e.target.value })} placeholder={mode === 'shares' ? '1' : '0'} />
+                    <span className="w-6 text-xs text-slate-400">{unit}</span>
+                  </div>
+                )}
+                {sel[m.user_id] && mode !== 'exact' && <span className="w-20 text-right text-sm font-semibold text-slate-600">{fmt(preview[m.user_id] ?? 0, currency)}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <details className="card rise group">
+          <summary className="cursor-pointer list-none font-semibold text-slate-700">More options <span className="text-slate-400">· notes, repeat, receipt</span></summary>
+          <div className="mt-3 space-y-3">
+            <textarea className="input" rows={2} placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <select className="input" value={recurring} onChange={(e) => setRecurring(e.target.value as '' | 'weekly' | 'monthly')}>
+              <option value="">Does not repeat</option><option value="weekly">Repeats weekly</option><option value="monthly">Repeats monthly</option>
+            </select>
+            <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-4 text-sm text-slate-500">
+              <span className="text-2xl">📷</span>
+              <span className="flex-1">{file ? file.name : 'Attach a receipt — we will read the total'}</span>
+              <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
+            </label>
+            {ocrBusy && <p className="text-xs text-slate-500">Reading receipt…</p>}
+          </div>
+        </details>
+
+        {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
+
+        <div className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#f5f7fb] via-[#f5f7fb]/95 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+          <button className="btn mx-auto w-full max-w-lg !py-4 text-lg" disabled={busy || ocrBusy}>{busy ? 'Saving…' : total > 0 ? `Save · ${fmt(total, currency)}` : 'Save expense'}</button>
+        </div>
       </form>
     </div>
   )

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { Logo } from '../components/ui'
 
 export default function Login() {
   const { session } = useAuth()
@@ -30,19 +31,20 @@ export default function Login() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
-      <div className="mb-6 text-center">
-        <img src="/icon.svg" className="mx-auto h-16 w-16" alt="" />
-        <h1 className="mt-3 text-2xl font-bold">SplitIt</h1>
-        <p className="text-slate-500">Split expenses with friends</p>
+      <div className="rise mb-8 text-center">
+        <Logo size={72} />
+        <h1 className="mt-5 text-3xl font-extrabold tracking-tight">Split<span className="text-emerald-500">It</span></h1>
+        <p className="mt-1 text-slate-500">Shared expenses, beautifully simple.</p>
       </div>
-      <form onSubmit={submit} className="card space-y-3">
+      <form onSubmit={submit} className="card rise space-y-3 !p-5" style={{ animationDelay: '.08s' }}>
+        <h2 className="text-lg font-bold">{mode === 'in' ? 'Welcome back' : 'Create your account'}</h2>
         {mode === 'up' && <input className="input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} required />}
         <input className="input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input className="input" type="password" placeholder="Password (min 6)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
-        {err && <p className="text-sm text-rose-600">{err}</p>}
-        <button className="btn w-full" disabled={busy}>{mode === 'in' ? 'Sign in' : 'Create account'}</button>
-        <button type="button" className="w-full text-sm text-slate-500" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
-          {mode === 'in' ? 'New here? Create account' : 'Have an account? Sign in'}
+        {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
+        <button className="btn w-full" disabled={busy}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+        <button type="button" className="w-full pt-1 text-sm text-slate-500" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
+          {mode === 'in' ? 'New here? ' : 'Have an account? '}<span className="font-semibold text-emerald-600">{mode === 'in' ? 'Create account' : 'Sign in'}</span>
         </button>
       </form>
     </div>

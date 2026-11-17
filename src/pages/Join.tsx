@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { Logo } from '../components/ui'
 
 type Preview = { id: string; name: string; currency: string; member_count: number }
 
@@ -38,31 +39,33 @@ export default function Join() {
   }
 
   if (loading || preview === undefined) return <div className="p-8 text-center text-slate-500">Loading…</div>
-  if (!preview) return <div className="p-8 text-center">This invite link is invalid or was reset by the admin.</div>
+  if (!preview) return <div className="p-8 text-center text-slate-600">This invite link is invalid or was reset by the admin.</div>
 
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center p-6">
-      <div className="card space-y-4 text-center">
-        <img src="/icon.svg" className="mx-auto h-14 w-14" alt="" />
-        <div>
-          <p className="text-sm text-slate-500">You're invited to join</p>
-          <h1 className="text-2xl font-bold">{preview.name}</h1>
-          <p className="text-sm text-slate-500">{preview.member_count} member{preview.member_count === 1 ? '' : 's'}</p>
+      <div className="rise overflow-hidden rounded-[2rem] bg-white shadow-2xl shadow-slate-900/10 ring-1 ring-slate-900/5">
+        <div className="bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 px-6 pb-8 pt-8 text-center text-white">
+          <Logo size={56} />
+          <p className="mt-4 text-sm text-white/80">You're invited to join</p>
+          <h1 className="text-3xl font-extrabold tracking-tight">{preview.name}</h1>
+          <p className="mt-1 text-sm text-white/80">{preview.member_count} member{preview.member_count === 1 ? '' : 's'} · {preview.currency}</p>
         </div>
-        {session ? (
-          <button className="btn w-full" onClick={join} disabled={busy}>Join as {profile?.name ?? 'me'}</button>
-        ) : (
-          <>
-            <form onSubmit={guest} className="space-y-2">
-              <input className="input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} required />
-              <button className="btn w-full" disabled={busy}>Continue as guest</button>
-            </form>
-            <Link to="/login" state={{ from: `/join/${code}` }} className="block text-sm text-slate-500 underline">
-              I already have an account
-            </Link>
-          </>
-        )}
-        {err && <p className="text-sm text-rose-600">{err}</p>}
+        <div className="space-y-3 p-6">
+          {session ? (
+            <button className="btn w-full" onClick={join} disabled={busy}>Join as {profile?.name ?? 'me'}</button>
+          ) : (
+            <>
+              <form onSubmit={guest} className="space-y-3">
+                <input className="input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} required />
+                <button className="btn w-full" disabled={busy}>Join as guest</button>
+              </form>
+              <Link to="/login" state={{ from: `/join/${code}` }} className="block text-center text-sm text-slate-500">
+                Already have an account? <span className="font-semibold text-emerald-600">Sign in</span>
+              </Link>
+            </>
+          )}
+          {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
+        </div>
       </div>
     </div>
   )
