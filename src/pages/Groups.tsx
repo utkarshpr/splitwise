@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { motion } from 'motion/react'
@@ -13,6 +13,7 @@ const GRADS = [
 
 export default function Groups() {
   const { profile } = useAuth()
+  const nav = useNavigate()
   const [groups, setGroups] = useState<Group[]>([])
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
@@ -22,7 +23,12 @@ export default function Groups() {
     const { data } = await supabase.from('groups').select('*').order('created_at', { ascending: false })
     setGroups(data ?? []); setLoaded(true)
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    // PWA home-screen shortcut: "Add expense" jumps straight to the last group
+    const last = localStorage.getItem('lastGroup')
+    if (new URLSearchParams(location.search).get('add') && last) nav(`/g/${last}/add`, { replace: true })
+  }, [])
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -46,8 +52,10 @@ export default function Groups() {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {profile && <Avatar name={profile.name} size={38} />}
-          <button onClick={() => supabase.auth.signOut()} className="text-sm font-medium text-slate-500">Sign out</button>
+          <Link to="/settings" aria-label="Settings" className="flex items-center gap-2">
+            {profile && <Avatar name={profile.name} size={38} />}
+            <span className="text-xl text-slate-400">⚙︎</span>
+          </Link>
         </div>
       </header>
 

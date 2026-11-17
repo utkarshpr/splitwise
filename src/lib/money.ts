@@ -63,3 +63,16 @@ export async function convertToInr(amount: number, from: string): Promise<number
   const j = await r.json()
   return Math.round(j.rates.INR * 100) / 100
 }
+
+/** UPI deep link — opens GPay / PhonePe / Paytm with everything filled in. */
+export const upiLink = (vpa: string, name: string, amount: number, note: string) =>
+  `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(name)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`
+
+/** Convert between any two currencies using free frankfurter.app rates. */
+export async function convert(amount: number, from: string, to: string): Promise<{ value: number; rate: number }> {
+  if (from === to) return { value: amount, rate: 1 }
+  const r = await fetch(`https://api.frankfurter.app/latest?from=${from}&to=${to}`)
+  if (!r.ok) throw new Error('Could not fetch exchange rate')
+  const rate = (await r.json()).rates[to] as number
+  return { value: Math.round(amount * rate * 100) / 100, rate }
+}

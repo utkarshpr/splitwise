@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { ToastHost } from './components/ui'
@@ -10,6 +10,9 @@ import Join from './pages/Join'
 import Groups from './pages/Groups'
 import GroupPage from './pages/GroupPage'
 import AddExpense from './pages/AddExpense'
+import Settings from './pages/Settings'
+import LockScreen from './components/LockScreen'
+import { lockEnabled } from './lib/lock'
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const { session, loading } = useAuth()
@@ -29,6 +32,17 @@ function Page({ children }: { children: ReactElement }) {
 
 export default function App() {
   const location = useLocation()
+  const { session } = useAuth()
+  const [locked, setLocked] = useState(lockEnabled())
+  const hiddenAt = useRef(0)
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') hiddenAt.current = Date.now()
+      else if (lockEnabled() && hiddenAt.current && Date.now() - hiddenAt.current > 30000) setLocked(true)
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
   useEffect(() => {
     flushQueue()
     window.addEventListener('online', flushQueue)
@@ -49,6 +63,7 @@ export default function App() {
   return (
     <>
       <ToastHost />
+      {locked && session && <LockScreen onUnlock={() => setLocked(false)} />}
       <AnimatePresence mode="wait" initial={false}>
         <Routes location={location} key={location.pathname}>
           <Route path="/login" element={<Page><Login /></Page>} />
@@ -56,6 +71,8 @@ export default function App() {
           <Route path="/" element={<RequireAuth><Page><Groups /></Page></RequireAuth>} />
           <Route path="/g/:id" element={<RequireAuth><Page><GroupPage /></Page></RequireAuth>} />
           <Route path="/g/:id/add" element={<RequireAuth><Page><AddExpense /></Page></RequireAuth>} />
+          <Route path="/settings" element={<RequireAuth><Page><Settings /></Page></RequireAuth>} />
+          <Route path="/g/:id/edit/:eid" element={<RequireAuth><Page><AddExpense /></Page></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AnimatePresence>

@@ -1,0 +1,145 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { getTheme, setTheme, type Theme } from '../lib/theme'
+import { disableLock, enableLock, lockEnabled, lockSupported } from '../lib/lock'
+import { enableNotifications, notifSupported } from '../lib/push'
+import { parseSplitwise } from '../lib/splitwiseCsv'
+import { distribute } from '../lib/money'
+import { Avatar, Icon, burst, toast } from '../components/ui'
+import type { Group } from '../lib/types'
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rise">
+      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{title}</h2>
+      <div className="card space-y-3">{children}</div>
+    </section>
+  )
+}
+
+export default function Settings() {
+  const { profile, session, refreshProfile } = useAuth()
+  const nav = useNavigate()
+  const [name, setName] = useState(profile?.name ?? '')
+  const [upi, setUpi] = useState('')
+  const [theme, setThemeState] = useState<Theme>(getTheme())
+  const [locked, setLocked] = useState(lockEnabled())
+  const [groups, setGroups] = useState<Group[]>([])
+  const [importGroup, setImportGroup] = useState('')
+  const [busy, setBusy] = useState('')
+
+  useEffect(() => {
+    supabase.from('profiles').select('upi_id').eq('id', session!.user.id).single().then(({ data }) => setUpi(data?.upi_id ?? ''))
+    supabase.from('groups').select('*').then(({ data }) => { setGroups(data ?? []); if (data?.[0]) setImportGroup(data[0].id) })
+  }, [session])
+  useEffect(() => { if (profile) setName(profile.name) }, [profile])
+
+  const saveProfile = async () => {
+    const { error } = await supabase.from('profiles').update({ name: name.trim() || 'Friend', upi_id: upi.trim() || null }).eq('id', session!.user.id)
+    if (error) toast(error.message); else { toast('Profile saved'); refreshProfile() }
+  }
+  const pickTheme = (t: Theme) => { setTheme(t); setThemeState(t) }
+
+  const toggleLock = async () => {
+    try {
+      if (locked) { disableLock(); setLocked(false); toast('App lock off') }
+      else { await enableLock(profile?.name ?? 'me'); setLocked(true); toast('App lock on 🔒') }
+    } catch { toast('Could not set up the lock on this device') }
+  }
+
+  const backup = async () => {
+    setBusy('backup')
+    const out: unknown[] = []
+    for (const g of groups) {
+      const [m, e, s] = await Promise.all([
+        supabase.from('group_members').select('role, profiles(id,name)').eq('group_id', g.id),
+        supabase.from('expenses').select('*, expense_splits(*)').eq('group_id', g.id),
+        supabase.from('settlements').select('*').eq('group_id', g.id),
+      ])
+      out.push({ group: g, members: m.data, expenses: e.data, settlements: s.data })
+    }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), groups: out }, null, 2)], { type: 'application/json' }))
+    a.download = `splitit-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click()
+    setBusy(''); toast('Backup downloaded')
+  }
+
+  const importCsv = async (file: File) => {
+    if (!importGroup) return toast('Create a group first')
+    setBusy('import')
+    try {
+      const { people, expenses, payments } = parseSplitwise(await file.text())
+      const { data: ms } = await supabase.from('group_members').select('user_id, profiles(name)').eq('group_id', importGroup)
+      const byName: Record<string, string> = {}
+      ;(ms ?? []).forEach((m) => { const p = m.profiles as unknown as { name: string }; byName[p.name.toLowerCase()] = m.user_id })
+      for (const p of people) {
+        if (byName[p.toLowerCase()]) continue
+        const { data, error } = await supabase.rpc('add_ghost_member', { gid: importGroup, nm: p })
+        if (error) throw error
+        byName[p.toLowerCase()] = data as string
+      }
+      const id = (p: string) => byName[p.toLowerCase()]
+      let n = 0
+      for (const ex of expenses) {
+        const { data, error } = await supabase.from('expenses').insert({
+          group_id: importGroup, description: ex.description, amount: ex.amount, paid_by: id(ex.payer),
+          category: ['food', 'groceries', 'rent', 'travel', 'fuel', 'shopping', 'entertainment', 'bills', 'health'].includes(ex.category) ? ex.category : 'general',
+          expense_date: ex.date || undefined,
+        }).select('id').single()
+        if (error) throw error
+        const split = distribute(ex.amount, Object.fromEntries(Object.entries(ex.shares).map(([p, v]) => [id(p), v])))
+        await supabase.from('expense_splits').insert(Object.entries(split).map(([user_id, amount]) => ({ expense_id: data.id, user_id, amount })))
+        n++
+      }
+      for (const p of payments) {
+        await supabase.from('settlements').insert({ group_id: importGroup, from_user: id(p.from), to_user: id(p.to), amount: p.amount, settled_on: p.date || undefined })
+      }
+      burst(); toast(`Imported ${n} expenses, ${payments.length} payments`)
+    } catch (e) { toast(e instanceof Error ? e.message : 'Import failed') }
+    setBusy('')
+  }
+
+  return (
+    <div className="mx-auto max-w-lg space-y-5 px-4 pb-16 pt-4">
+      <div className="flex items-center gap-3">
+        <Link to="/" className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5" aria-label="Back">{Icon.back}</Link>
+        <h1 className="text-xl font-extrabold tracking-tight">Settings</h1>
+      </div>
+
+      <Section title="Profile">
+        <div className="flex items-center gap-3"><Avatar name={name || '?'} size={52} /><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" /></div>
+        <input className="input" value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="Your UPI ID (e.g. name@okhdfc) — friends can pay you" />
+        <button className="btn w-full" onClick={saveProfile}>Save profile</button>
+      </Section>
+
+      <Section title="Appearance">
+        <div className="flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
+          {(['system', 'light', 'dark'] as Theme[]).map((t) => (
+            <button key={t} onClick={() => pickTheme(t)} className={`flex-1 rounded-xl py-2 font-semibold capitalize ${theme === t ? 'bg-white text-emerald-600 shadow' : 'text-slate-500'}`}>{t === 'system' ? 'Auto' : t}</button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Security & alerts">
+        {lockSupported() && (
+          <button className="btn-ghost w-full justify-between" onClick={toggleLock}>🔒 App lock (Face ID / fingerprint)<b className={locked ? 'text-emerald-600' : 'text-slate-400'}>{locked ? 'On' : 'Off'}</b></button>
+        )}
+        {notifSupported() && <button className="btn-ghost w-full justify-between" onClick={async () => toast(await enableNotifications())}>🔔 Enable notifications<span className="text-slate-400">{Notification.permission === 'granted' ? 'On' : 'Tap'}</span></button>}
+      </Section>
+
+      <Section title="Your data">
+        <button className="btn-ghost w-full" disabled={busy === 'backup'} onClick={backup}>⬇️ Download full backup (JSON)</button>
+        <div className="space-y-2 rounded-2xl bg-slate-50 p-3">
+          <p className="text-sm font-semibold">Import from Splitwise</p>
+          <p className="text-xs text-slate-500">Export your group as CSV from Splitwise (web → group → Export). Missing people are added as name-only friends.</p>
+          <select className="input" value={importGroup} onChange={(e) => setImportGroup(e.target.value)}>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
+          <label className="btn-ghost w-full cursor-pointer">{busy === 'import' ? 'Importing…' : '📥 Choose CSV file'}<input type="file" accept=".csv,text/csv" className="hidden" disabled={busy === 'import'} onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} /></label>
+        </div>
+      </Section>
+
+      <button className="btn-ghost w-full !text-rose-500" onClick={async () => { await supabase.auth.signOut(); nav('/login') }}>Sign out</button>
+    </div>
+  )
+}

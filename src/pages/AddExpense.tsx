@@ -1,29 +1,34 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { convertToInr, distribute, fmt } from '../lib/money'
+import { convert, distribute, fmt } from '../lib/money'
 import { saveExpense } from '../lib/queue'
-import { CATEGORIES, type Member } from '../lib/types'
-import { AnimatePresence, motion } from 'motion/react'
-import { Avatar, CAT, Icon, burst, spring } from '../components/ui'
+import { parseQuick, parseReceiptItems } from '../lib/nl'
+import { CATEGORIES, type Expense, type Item, type Member } from '../lib/types'
+import { Avatar, CAT, Icon, burst, spring, toast } from '../components/ui'
 
-type Mode = 'equal' | 'exact' | 'percent' | 'shares'
+type Mode = 'equal' | 'exact' | 'percent' | 'shares' | 'items'
+type DraftItem = { name: string; price: string; who: string[] }
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'THB']
+const MODE_LABEL: Record<Mode, string> = { equal: 'Equal', exact: 'Exact', percent: '%', shares: 'Shares', items: 'Items' }
 
-function parseReceipt(text: string) {
+function parseTotal(text: string) {
   const nums = (s: string) => [...s.matchAll(/\d[\d,]*\.\d{2}/g)].map((m) => parseFloat(m[0].replace(/,/g, '')))
-  const totalLine = text.split('\n').filter((l) => /total|amount due|grand/i.test(l)).flatMap(nums)
+  const t = text.split('\n').filter((l) => /total|amount due|grand/i.test(l)).flatMap(nums)
   const all = nums(text)
-  return totalLine.length ? Math.max(...totalLine) : all.length ? Math.max(...all) : 0
+  return t.length ? Math.max(...t) : all.length ? Math.max(...all) : 0
 }
 
 export default function AddExpense() {
-  const { id } = useParams()
+  const { id, eid } = useParams()
+  const editing = !!eid
   const nav = useNavigate()
   const { session } = useAuth()
   const me = session!.user.id
   const [members, setMembers] = useState<Member[]>([])
+  const [gcur, setGcur] = useState('INR')
   const [desc, setDesc] = useState('')
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState('INR')
@@ -33,42 +38,115 @@ export default function AddExpense() {
   const [mode, setMode] = useState<Mode>('equal')
   const [sel, setSel] = useState<Record<string, boolean>>({})
   const [vals, setVals] = useState<Record<string, string>>({})
+  const [items, setItems] = useState<DraftItem[]>([])
+  const [extra, setExtra] = useState('')
   const [notes, setNotes] = useState('')
   const [recurring, setRecurring] = useState<'' | 'weekly' | 'monthly'>('')
   const [file, setFile] = useState<File | null>(null)
+  const [quick, setQuick] = useState('')
   const [ocrBusy, setOcrBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    supabase.from('group_members').select('*, profiles(id,name)').eq('group_id', id).then(({ data }) => {
-      const m = (data ?? []) as Member[]
-      setMembers(m)
-      setSel(Object.fromEntries(m.map((x) => [x.user_id, true])))
-    })
-  }, [id])
+    ;(async () => {
+      const [g, m] = await Promise.all([
+        supabase.from('groups').select('currency').eq('id', id).single(),
+        supabase.from('group_members').select('*, profiles(id,name)').eq('group_id', id),
+      ])
+      const ms = (m.data ?? []) as Member[]
+      const gc = g.data?.currency ?? 'INR'
+      setMembers(ms); setGcur(gc); setCurrency(gc)
+      const all = Object.fromEntries(ms.map((x) => [x.user_id, true]))
+
+      if (editing) {
+        const { data } = await supabase.from('expenses').select('*, expense_splits(*)').eq('id', eid).single()
+        const e = data as Expense | null
+        if (!e) return nav(`/g/${id}`, { replace: true })
+        setDesc(e.description); setAmount(String(e.amount)); setCategory(e.category); setDate(e.expense_date)
+        setPaidBy(e.paid_by); setNotes(e.notes ?? '')
+        const chosen = Object.fromEntries(ms.map((x) => [x.user_id, e.expense_splits.some((s) => s.user_id === x.user_id)]))
+        setSel(chosen)
+        if (e.items?.length) {
+          setMode('items')
+          setItems(e.items.map((i) => ({ name: i.name, price: String(i.price), who: i.who })))
+          setExtra(String(Math.max(0, +(e.amount - e.items.reduce((s, i) => s + i.price, 0)).toFixed(2)) || ''))
+        } else {
+          const amts = e.expense_splits.map((s) => s.amount)
+          const equalish = Math.max(...amts) - Math.min(...amts) <= 0.011
+          if (equalish) setMode('equal')
+          else { setMode('exact'); setVals(Object.fromEntries(e.expense_splits.map((s) => [s.user_id, String(s.amount)]))) }
+        }
+      } else {
+        // smart defaults: reuse how this group usually splits
+        try {
+          const d = JSON.parse(localStorage.getItem(`defaults:${id}`) ?? 'null') as { mode: Mode; sel: string[] } | null
+          if (d) {
+            setMode(d.mode === 'items' ? 'equal' : d.mode)
+            setSel(Object.fromEntries(ms.map((x) => [x.user_id, d.sel.includes(x.user_id)])))
+            if (!d.sel.length) setSel(all)
+            return
+          }
+        } catch { /* ignore */ }
+        setSel(all)
+      }
+    })()
+  }, [id, eid, editing, nav])
 
   const nameOf = (m: Member) => (m.user_id === me ? 'You' : m.profiles.name)
-  const total = parseFloat(amount) || 0
   const chosen = members.filter((m) => sel[m.user_id])
+  const itemsSum = items.reduce((s, i) => s + (parseFloat(i.price) || 0), 0)
+  const extraN = parseFloat(extra) || 0
+  const total = mode === 'items' ? +(itemsSum + extraN).toFixed(2) : parseFloat(amount) || 0
 
+  /** Per-person amounts in the entry currency. */
   const preview = useMemo(() => {
+    const out: Record<string, number> = {}
+    if (mode === 'items') {
+      const sub: Record<string, number> = {}
+      for (const it of items) {
+        const p = parseFloat(it.price) || 0
+        const who = it.who.filter((u) => sel[u])
+        if (!who.length) continue
+        const part = distribute(p, Object.fromEntries(who.map((u) => [u, 1])))
+        for (const u of who) sub[u] = (sub[u] ?? 0) + part[u]
+      }
+      const ex = extraN > 0 && itemsSum > 0 ? distribute(extraN, sub) : {}
+      for (const u of Object.keys(sub)) out[u] = +(sub[u] + (ex[u] ?? 0)).toFixed(2)
+      return out
+    }
     const w: Record<string, number> = {}
     for (const m of chosen) {
       const v = parseFloat(vals[m.user_id] ?? '')
       w[m.user_id] = mode === 'equal' ? 1 : isNaN(v) ? (mode === 'shares' ? 1 : 0) : v
     }
     return mode === 'exact' ? w : distribute(total, w)
-  }, [chosen, vals, mode, total])
+  }, [chosen, vals, mode, total, items, sel, extraN, itemsSum])
+
+  const applyQuick = () => {
+    const q = parseQuick(quick, members.map((m) => ({ id: m.user_id, name: m.profiles.name })), me)
+    if (!q) return toast('Try: “dinner 1200 with Rahul and Priya, I paid”')
+    setDesc(q.description); setAmount(String(q.amount)); setCategory(q.category); setMode('equal')
+    setSel(Object.fromEntries(members.map((m) => [m.user_id, q.participants.includes(m.user_id)])))
+    if (q.paidBy) setPaidBy(q.paidBy)
+    setQuick(''); toast('Filled in ✨')
+  }
 
   const scan = async (f: File) => {
     setFile(f); setOcrBusy(true)
     try {
       const { recognize } = await import('tesseract.js')
       const { data } = await recognize(f, 'eng')
-      const t = parseReceipt(data.text)
-      if (t && !amount) setAmount(String(t))
-      if (!desc) setDesc('Receipt')
+      const found = parseReceiptItems(data.text)
+      if (mode === 'items' && found.length) {
+        const who = chosen.map((m) => m.user_id)
+        setItems(found.map((i) => ({ name: i.name, price: String(i.price), who })))
+        toast(`Found ${found.length} items`)
+      } else {
+        const t = parseTotal(data.text)
+        if (t && !amount) setAmount(String(t))
+        if (!desc) setDesc('Receipt')
+      }
     } catch { /* OCR is best-effort */ }
     setOcrBusy(false)
   }
@@ -81,18 +159,42 @@ export default function AddExpense() {
     const sum = Object.values(preview).reduce((s, v) => s + v, 0)
     if (mode === 'exact' && Math.abs(sum - total) > 0.01) return setErr(`Amounts add up to ${sum.toFixed(2)}, need ${total.toFixed(2)}`)
     if (mode === 'percent' && Math.abs(chosen.reduce((s, m) => s + (parseFloat(vals[m.user_id]) || 0), 0) - 100) > 0.01) return setErr('Percentages must add up to 100')
+    if (mode === 'items') {
+      if (!items.length) return setErr('Add at least one item')
+      if (items.some((i) => !(parseFloat(i.price) > 0) || !i.who.some((u) => sel[u]))) return setErr('Every item needs a price and at least one person')
+    }
 
     setBusy(true)
     try {
-      let inr = total
-      let note = notes
-      if (currency !== 'INR') {
-        inr = await convertToInr(total, currency)
-        note = `${note ? note + ' · ' : ''}Original: ${total} ${currency}`
+      let finalTotal = total
+      let fx: { rate: number } | null = null
+      if (currency !== gcur) {
+        const c = await convert(total, currency, gcur)
+        finalTotal = c.value; fx = { rate: c.rate }
       }
-      const finalSplits = mode === 'exact' && currency === 'INR'
-        ? preview
-        : distribute(inr, mode === 'exact' ? Object.fromEntries(Object.entries(preview)) : Object.fromEntries(chosen.map((m) => [m.user_id, mode === 'equal' ? 1 : parseFloat(vals[m.user_id]) || (mode === 'shares' ? 1 : 0)])))
+      const weights = Object.fromEntries(Object.entries(preview).filter(([, v]) => v > 0))
+      const finalSplits = distribute(finalTotal, weights)
+      const splits = Object.entries(finalSplits).map(([user_id, amount]) => ({ user_id, amount }))
+      const itemsJson: Item[] | null = mode === 'items' ? items.map((i) => ({ name: i.name, price: parseFloat(i.price), who: i.who.filter((u) => sel[u]) })) : null
+
+      if (editing) {
+        const { error } = await supabase.from('expenses').update({
+          description: desc.trim(), amount: finalTotal, paid_by: paidBy, category, expense_date: date, notes: notes || null,
+          items: itemsJson, updated_at: new Date().toISOString(), updated_by: me,
+          ...(fx ? { original_amount: total, original_currency: currency, fx_rate: fx.rate } : {}),
+        }).eq('id', eid)
+        if (error) throw error
+        const old = await supabase.from('expense_splits').select('*').eq('expense_id', eid)
+        await supabase.from('expense_splits').delete().eq('expense_id', eid)
+        const ins = await supabase.from('expense_splits').insert(splits.map((s) => ({ ...s, expense_id: eid })))
+        if (ins.error) {
+          if (old.data?.length) await supabase.from('expense_splits').insert(old.data)
+          throw ins.error
+        }
+        toast('Expense updated ✏️')
+        nav(`/g/${id}`, { replace: true })
+        return
+      }
 
       let receipt_path: string | null = null
       if (file && navigator.onLine) {
@@ -102,12 +204,14 @@ export default function AddExpense() {
       }
       const next = recurring ? new Date(new Date(date).getTime() + (recurring === 'weekly' ? 7 : 30) * 864e5).toISOString().slice(0, 10) : null
       const queued = await saveExpense({
-        group_id: id!, description: desc.trim(), amount: inr, paid_by: paidBy, category, expense_date: date,
-        notes: note || null, receipt_path, recurring: recurring || null, next_due: next,
-        splits: Object.entries(finalSplits).map(([user_id, amount]) => ({ user_id, amount })),
+        group_id: id!, description: desc.trim(), amount: finalTotal, paid_by: paidBy, category, expense_date: date,
+        notes: notes || null, receipt_path, recurring: recurring || null, next_due: next, splits,
+        items: itemsJson,
+        ...(fx ? { original_amount: total, original_currency: currency, fx_rate: fx.rate } : {}),
       })
-      if (queued) alert('You are offline — expense saved on this device and will sync when you reconnect.')
-      if (!queued) { burst(); await new Promise((r) => setTimeout(r, 450)) }
+      localStorage.setItem(`defaults:${id}`, JSON.stringify({ mode, sel: chosen.map((m) => m.user_id) }))
+      if (queued) toast('Offline — saved on this device, will sync later')
+      else { burst(); await new Promise((r) => setTimeout(r, 450)) }
       nav(`/g/${id}`, { replace: true })
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : String((ex as { message?: string })?.message ?? ex))
@@ -116,23 +220,38 @@ export default function AddExpense() {
   }
 
   const unit = mode === 'percent' ? '%' : mode === 'shares' ? 'sh' : currency === 'INR' ? '₹' : currency
+  const setItem = (i: number, patch: Partial<DraftItem>) => setItems(items.map((x, k) => (k === i ? { ...x, ...patch } : x)))
+  const currencies = CURRENCIES.includes(gcur) ? CURRENCIES : [gcur, ...CURRENCIES]
 
   return (
     <div className="mx-auto max-w-lg pb-32">
       <div className="flex items-center gap-3 p-4">
         <Link to={`/g/${id}`} className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5" aria-label="Back">{Icon.back}</Link>
-        <h1 className="text-xl font-extrabold tracking-tight">New expense</h1>
+        <h1 className="text-xl font-extrabold tracking-tight">{editing ? 'Edit expense' : 'New expense'}</h1>
       </div>
       <form onSubmit={submit} className="space-y-4 px-4">
+        {!editing && (
+          <div className="rise flex gap-2 rounded-2xl bg-gradient-to-r from-indigo-500/10 to-emerald-500/10 p-2 ring-1 ring-indigo-500/20">
+            <span className="pl-2 pt-2.5">✨</span>
+            <input className="flex-1 bg-transparent px-1 py-2 text-sm outline-none placeholder:text-slate-400" placeholder="Quick add: dinner 1200 with Rahul and Priya, I paid"
+              value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyQuick() } }} />
+            <button type="button" className="btn !rounded-xl !px-3 !py-1.5 text-sm" onClick={applyQuick}>Fill</button>
+          </div>
+        )}
+
         <div className="card rise text-center !py-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Amount</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{mode === 'items' ? 'Total (items + tax)' : 'Amount'}</p>
           <div className="mt-1 flex items-center justify-center gap-2">
             <span className="text-3xl font-bold text-slate-300">{currency === 'INR' ? '₹' : ''}</span>
-            <input className="w-44 bg-transparent text-center text-5xl font-extrabold tracking-tight outline-none placeholder:text-slate-200" type="number" step="0.01" min="0" inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus />
-            <select className="rounded-xl bg-slate-100 px-2 py-1 text-sm font-semibold outline-none" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
+            {mode === 'items' ? (
+              <span className="text-5xl font-extrabold tracking-tight">{total || 0}</span>
+            ) : (
+              <input className="w-44 bg-transparent text-center text-5xl font-extrabold tracking-tight outline-none placeholder:text-slate-300" type="number" step="0.01" min="0" inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!editing} />
+            )}
+            {!editing && <select className="rounded-xl bg-slate-100 px-2 py-1 text-sm font-semibold outline-none" value={currency} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>}
           </div>
-          {currency !== 'INR' && <p className="mt-2 text-xs text-slate-500">Converted to INR at today's rate on save.</p>}
-          <input className="mx-auto mt-4 block w-full max-w-xs border-b border-slate-200 bg-transparent pb-2 text-center text-lg font-medium outline-none placeholder:text-slate-300 focus:border-emerald-500" placeholder="What was it for?" value={desc} onChange={(e) => setDesc(e.target.value)} required />
+          {currency !== gcur && <p className="mt-2 text-xs text-slate-500">Converted to {gcur} at today's rate when saved.</p>}
+          <input className="mx-auto mt-4 block w-full max-w-xs border-b border-slate-200 bg-transparent pb-2 text-center text-lg font-medium outline-none placeholder:text-slate-400 focus:border-emerald-500" placeholder="What was it for?" value={desc} onChange={(e) => setDesc(e.target.value)} required />
         </div>
 
         <div className="rise">
@@ -148,18 +267,21 @@ export default function AddExpense() {
 
         <div className="card rise grid grid-cols-2 gap-3">
           <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Paid by
-            <select className="input mt-1 !text-slate-900 normal-case tracking-normal" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m)}</option>)}</select>
+            <select className="input mt-1 !text-[var(--fg)] normal-case tracking-normal" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m)}</option>)}</select>
           </label>
           <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Date
-            <input className="input mt-1 !text-slate-900" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input className="input mt-1 !text-[var(--fg)]" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
 
         <div className="card rise space-y-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Split</p>
           <div className="flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
-            {(['equal', 'exact', 'percent', 'shares'] as Mode[]).map((m) => (
-              <button type="button" key={m} onClick={() => setMode(m)} className={`flex-1 rounded-xl py-2 font-semibold capitalize transition ${mode === m ? 'bg-white text-emerald-600 shadow' : 'text-slate-500'}`}>{m === 'equal' ? 'Equal' : m}</button>
+            {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
+              <button type="button" key={m} onClick={() => setMode(m)} className={`relative flex-1 rounded-xl py-2 font-semibold ${mode === m ? 'text-emerald-600' : 'text-slate-500'}`}>
+                {mode === m && <motion.span layoutId="modepill" transition={spring} className="absolute inset-0 rounded-xl bg-white shadow" />}
+                <span className="relative">{MODE_LABEL[m]}</span>
+              </button>
             ))}
           </div>
           <div className="space-y-1">
@@ -168,40 +290,74 @@ export default function AddExpense() {
                 <button type="button" onClick={() => setSel({ ...sel, [m.user_id]: !sel[m.user_id] })} className="flex flex-1 items-center gap-3 text-left">
                   <Avatar name={m.profiles.name} size={38} />
                   <span className="flex-1 font-medium">{nameOf(m)}</span>
-                  <motion.span animate={{ scale: sel[m.user_id] ? [1, 1.35, 1] : 1, backgroundColor: sel[m.user_id] ? '#10b981' : '#e2e8f0' }} transition={{ duration: 0.3 }} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white">{sel[m.user_id] ? '✓' : ''}</motion.span>
+                  <motion.span animate={{ scale: sel[m.user_id] ? [1, 1.35, 1] : 1, backgroundColor: sel[m.user_id] ? '#10b981' : '#cbd5e1' }} transition={{ duration: 0.3 }} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white">{sel[m.user_id] ? '✓' : ''}</motion.span>
                 </button>
-                <AnimatePresence initial={false}>{sel[m.user_id] && mode !== 'equal' && (
-                  <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} className="flex items-center gap-1">
-                    <input className="w-20 rounded-xl bg-white px-2 py-1.5 text-right text-sm outline-none ring-1 ring-slate-200 focus:ring-2 focus:ring-emerald-500" type="number" step="0.01" inputMode="decimal" value={vals[m.user_id] ?? ''} onChange={(e) => setVals({ ...vals, [m.user_id]: e.target.value })} placeholder={mode === 'shares' ? '1' : '0'} />
-                    <span className="w-6 text-xs text-slate-400">{unit}</span>
-                  </motion.div>
-                )}</AnimatePresence>
+                <AnimatePresence initial={false}>
+                  {sel[m.user_id] && (mode === 'exact' || mode === 'percent' || mode === 'shares') && (
+                    <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} className="flex items-center gap-1">
+                      <input className="w-20 rounded-xl bg-white px-2 py-1.5 text-right text-sm outline-none ring-1 ring-slate-200 focus:ring-2 focus:ring-emerald-500" type="number" step="0.01" inputMode="decimal" value={vals[m.user_id] ?? ''} onChange={(e) => setVals({ ...vals, [m.user_id]: e.target.value })} placeholder={mode === 'shares' ? '1' : '0'} />
+                      <span className="w-6 text-xs text-slate-400">{unit}</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 {sel[m.user_id] && mode !== 'exact' && <span className="w-20 text-right text-sm font-semibold text-slate-600">{fmt(preview[m.user_id] ?? 0, currency)}</span>}
               </motion.div>
             ))}
           </div>
+
+          {mode === 'items' && (
+            <div className="space-y-3 border-t border-slate-100 pt-3">
+              <p className="text-xs text-slate-500">Add each item and tap who shared it. Tax/tip is split in proportion.</p>
+              {items.map((it, i) => (
+                <motion.div key={i} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-2 rounded-2xl bg-slate-50 p-3">
+                  <div className="flex gap-2">
+                    <input className="input !py-2" placeholder="Item" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
+                    <input className="input !w-24 !py-2 text-right" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} />
+                    <button type="button" aria-label="Remove item" className="px-1 text-slate-400" onClick={() => setItems(items.filter((_, k) => k !== i))}>✕</button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {chosen.map((m) => {
+                      const on = it.who.includes(m.user_id)
+                      return (
+                        <button type="button" key={m.user_id} onClick={() => setItem(i, { who: on ? it.who.filter((u) => u !== m.user_id) : [...it.who, m.user_id] })}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition active:scale-90 ${on ? 'bg-emerald-500 text-white' : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>{nameOf(m)}</button>
+                      )
+                    })}
+                  </div>
+                </motion.div>
+              ))}
+              <div className="flex gap-2">
+                <button type="button" className="btn-ghost flex-1 !py-2 text-sm" onClick={() => setItems([...items, { name: '', price: '', who: chosen.map((m) => m.user_id) }])}>+ Add item</button>
+                <input className="input !w-40 !py-2 text-right text-sm" type="number" step="0.01" inputMode="decimal" placeholder="Tax / tip" value={extra} onChange={(e) => setExtra(e.target.value)} />
+              </div>
+            </div>
+          )}
         </div>
 
         <details className="card rise group">
-          <summary className="cursor-pointer list-none font-semibold text-slate-700">More options <span className="text-slate-400">· notes, repeat, receipt</span></summary>
+          <summary className="cursor-pointer list-none font-semibold text-slate-700">More options <span className="text-slate-400">· notes{editing ? '' : ', repeat, receipt'}</span></summary>
           <div className="mt-3 space-y-3">
             <textarea className="input" rows={2} placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <select className="input" value={recurring} onChange={(e) => setRecurring(e.target.value as '' | 'weekly' | 'monthly')}>
-              <option value="">Does not repeat</option><option value="weekly">Repeats weekly</option><option value="monthly">Repeats monthly</option>
-            </select>
-            <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-4 text-sm text-slate-500">
-              <span className="text-2xl">📷</span>
-              <span className="flex-1">{file ? file.name : 'Attach a receipt — we will read the total'}</span>
-              <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
-            </label>
-            {ocrBusy && <p className="text-xs text-slate-500">Reading receipt…</p>}
+            {!editing && (
+              <>
+                <select className="input" value={recurring} onChange={(e) => setRecurring(e.target.value as '' | 'weekly' | 'monthly')}>
+                  <option value="">Does not repeat</option><option value="weekly">Repeats weekly</option><option value="monthly">Repeats monthly</option>
+                </select>
+                <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-4 text-sm text-slate-500">
+                  <span className="text-2xl">📷</span>
+                  <span className="flex-1">{file ? file.name : mode === 'items' ? 'Scan a bill — we will list the items' : 'Attach a receipt — we will read the total'}</span>
+                  <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
+                </label>
+                {ocrBusy && <p className="text-xs text-slate-500">Reading receipt…</p>}
+              </>
+            )}
           </div>
         </details>
 
         {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
 
-        <motion.div initial={{ y: 100 }} animate={{ y: 0 }} transition={{ ...spring, delay: 0.25 }} className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#f5f7fb] via-[#f5f7fb]/95 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
-          <button className="btn mx-auto w-full max-w-lg !py-4 text-lg" disabled={busy || ocrBusy}>{busy ? 'Saving…' : total > 0 ? `Save · ${fmt(total, currency)}` : 'Save expense'}</button>
+        <motion.div initial={{ y: 100 }} animate={{ y: 0 }} transition={{ ...spring, delay: 0.25 }} className="fade-bottom fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+          <button className="btn mx-auto w-full max-w-lg !py-4 text-lg" disabled={busy || ocrBusy}>{busy ? 'Saving…' : editing ? 'Save changes' : total > 0 ? `Save · ${fmt(total, currency)}` : 'Save expense'}</button>
         </motion.div>
       </form>
     </div>

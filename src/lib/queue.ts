@@ -4,6 +4,7 @@ export type NewExpense = {
   group_id: string; description: string; amount: number; paid_by: string; category: string
   expense_date: string; notes: string | null; receipt_path?: string | null
   recurring: 'weekly' | 'monthly' | null; next_due: string | null
+  items?: unknown; original_amount?: number | null; original_currency?: string | null; fx_rate?: number | null
   splits: { user_id: string; amount: number }[]
 }
 const KEY = 'splitit-queue'

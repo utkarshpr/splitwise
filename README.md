@@ -1,21 +1,29 @@
 # SplitIt — personal Splitwise-style PWA (free stack)
 
-React + Vite + TypeScript + Tailwind, Supabase (Postgres/Auth/Realtime/Storage), Vercel Hobby.
+React + Vite + TypeScript + Tailwind + Motion, Supabase (Postgres/Auth/Realtime/Storage), Vercel Hobby.
 
 ## Setup
-1. Supabase → SQL Editor → paste and run `supabase/schema.sql`.
-2. Supabase → Authentication → Providers: enable **Anonymous sign-ins** (guest join via share link).
-   For personal use also turn off **Confirm email** under Email provider.
+1. Supabase → SQL Editor → run `supabase/schema.sql`, **then** `supabase/v2.sql` (both are safe to re-run).
+2. Authentication → Sign In / Providers: enable **Allow new users to sign up**, **Anonymous sign-ins**, and turn off **Confirm email**.
 3. `cp .env.example .env` and fill `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm install && npm run dev`
-5. Deploy: push to Vercel, add the same two env vars. `vercel.json` handles SPA routing.
+5. Deploy: push to Vercel, add the same env vars. `vercel.json` handles SPA routing.
 
-## How sharing works
-Whoever creates a group is its **admin**. Group → Share sends `https://<your-app>/join/<code>`.
-Anyone opening it sees the group name, enters a name (guest) or logs in, and joins.
-Admin can remove members, reset the link (old one dies), or delete the group.
+## Features
+Groups · equal/exact/%/shares/**item-by-item** splits · balances + simplified settle-up · **UPI pay deep-links** ·
+**WhatsApp reminders** · **edit expenses** + **activity feed** · comments & emoji reactions · admin / member roles
+(make or remove admin) · **name-only friends** (merge with "This is me") · monthly **budget** ring & smart insights ·
+group currency with live conversion · receipt OCR · recurring expenses · CSV/PDF/JSON export ·
+**Splitwise CSV import** · **dark mode** · **Face ID / fingerprint app lock** · offline queue · "Add expense" home-screen shortcut.
 
-## Included
-Groups, equal/exact/percent/shares splits, balances + simplified settle-up, INR default with
-conversion for other currencies, receipt photo + OCR total, recurring expenses, charts,
-CSV/PDF export, realtime sync, offline expense queue, installable PWA.
+## Quick add
+Type `dinner 1200 with Rahul and Priya, I paid` at the top of *New expense* — amount, category, people and payer are filled in.
+
+## Background push notifications (optional)
+In-app alerts work once you tap *Settings → Enable notifications*. For alerts when the app is closed:
+1. `npx web-push generate-vapid-keys`
+2. Put the public key in `.env` / Vercel as `VITE_VAPID_PUBLIC_KEY`.
+3. `supabase functions deploy notify --no-verify-jwt` and
+   `supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:you@example.com`
+4. Supabase → Database → Webhooks → create a webhook on table `activity`, event **Insert**, calling the `notify` function.
+iPhone: push works only after "Add to Home Screen".

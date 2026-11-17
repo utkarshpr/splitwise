@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { fmt, netBalances, simplify } from '../lib/money'
+import { fmt, netBalances, simplify, upiLink } from '../lib/money'
+import { describe } from '../lib/activity'
+import ExpenseSheet from '../components/ExpenseSheet'
 import { motion } from 'motion/react'
 import { AnimatedNumber, Avatar, CatIcon, Icon, Skeleton, burst, spring, toast } from '../components/ui'
-import type { Expense, Group, Member, Settlement } from '../lib/types'
+import type { Activity, Expense, Group, Member, Settlement } from '../lib/types'
 
 type Tab = 'expenses' | 'balances' | 'insights' | 'members'
 const COLORS = ['#10b981', '#6366f1', '#f59e0b', '#ef4444', '#06b6d4', '#8b5cf6', '#ec4899', '#84cc16', '#f97316', '#64748b']
@@ -21,33 +23,46 @@ export default function GroupPage() {
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [settlements, setSettlements] = useState<Settlement[]>([])
   const [tab, setTab] = useState<Tab>('expenses')
-  const [msg, setMsg] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [view, setView] = useState<'list' | 'activity'>('list')
+  const [activity, setActivity] = useState<Activity[]>([])
+  const [ghostName, setGhostName] = useState('')
 
   const load = useCallback(async () => {
-    const [g, m, e, s] = await Promise.all([
+    const [g, m, e, s, ac] = await Promise.all([
       supabase.from('groups').select('*').eq('id', id).single(),
-      supabase.from('group_members').select('*, profiles(id,name)').eq('group_id', id),
+      supabase.from('group_members').select('*, profiles(id,name,upi_id,is_ghost)').eq('group_id', id),
       supabase.from('expenses').select('*, expense_splits(*)').eq('group_id', id).order('expense_date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('settlements').select('*').eq('group_id', id).order('created_at', { ascending: false }),
+      supabase.from('activity').select('*').eq('group_id', id).order('created_at', { ascending: false }).limit(60),
     ])
     if (g.error) return nav('/', { replace: true })
-    setGroup(g.data); setMembers((m.data ?? []) as Member[]); setExpenses((e.data ?? []) as Expense[]); setSettlements(s.data ?? [])
+    setGroup(g.data); setMembers((m.data ?? []) as Member[]); setExpenses((e.data ?? []) as Expense[]); setSettlements(s.data ?? []); setActivity((ac.data ?? []) as Activity[])
   }, [id, nav])
 
   useEffect(() => {
+    localStorage.setItem('lastGroup', id!)
     supabase.rpc('run_recurring', { gid: id }).then(() => load())
     const ch = supabase.channel(`group-${id}`)
-    for (const table of ['expenses', 'expense_splits', 'settlements', 'group_members'])
+    for (const table of ['expenses', 'expense_splits', 'settlements', 'group_members', 'activity'])
       ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => load())
+    ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `group_id=eq.${id}` }, (p) => {
+      const a = p.new as Activity
+      if (a.actor === me || document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return
+      new Notification('SplitIt', { body: describeRef.current(a), icon: '/icon-192.png' })
+    })
     ch.subscribe()
     return () => { supabase.removeChannel(ch) }
-  }, [id, load])
+  }, [id, load, me])
 
   const names = useMemo(() => Object.fromEntries(members.map((m) => [m.user_id, m.user_id === me ? 'You' : m.profiles.name])), [members, me])
   const isAdmin = members.find((m) => m.user_id === me)?.role === 'admin'
   const net = useMemo(() => netBalances(expenses, settlements, members.map((m) => m.user_id)), [expenses, settlements, members])
   const plan = useMemo(() => simplify(net), [net])
   const cur = group?.currency ?? 'INR'
+  const nameOf = (u?: string | null) => (u ? names[u] ?? 'Someone' : 'Someone')
+  const describeRef = useRef<(a: Activity) => string>(() => '')
+  describeRef.current = (a: Activity) => { const d = describe(a, nameOf, cur); return d.text }
   const link = group ? `${location.origin}/join/${group.invite_code}` : ''
 
   const share = async () => {
@@ -70,6 +85,28 @@ export default function GroupPage() {
     if (!confirm(`Record that ${names[from]} paid ${names[to]} ${fmt(amount, cur)}?`)) return
     const { error } = await supabase.from('settlements').insert({ group_id: id, from_user: from, to_user: to, amount })
     if (error) toast(error.message); else { burst(); toast('Settled up 🎉'); load() }
+  }
+
+  const remind = (from: string, amount: number) => {
+    const mine = members.find((m) => m.user_id === me)?.profiles.upi_id
+    const text = `Hey ${nameOf(from)}, a gentle reminder 🙂 you owe me ${fmt(amount, cur)} in “${group!.name}” on SplitIt.` + (mine ? `\nPay via UPI: ${mine}` : '')
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+  }
+  const setRole = async (uid: string, role: 'admin' | 'member') => {
+    const { error } = await supabase.rpc('set_member_role', { gid: id, uid, new_role: role })
+    if (error) toast(error.message); else { toast(role === 'admin' ? 'Made admin 👑' : 'Admin removed'); load() }
+  }
+  const addGhost = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!ghostName.trim()) return
+    const { error } = await supabase.rpc('add_ghost_member', { gid: id, nm: ghostName })
+    if (error) return toast(error.message)
+    setGhostName(''); toast('Friend added'); load()
+  }
+  const claim = async (ghost: string, nm: string) => {
+    if (!confirm(`Merge “${nm}” into your account? Their expenses become yours.`)) return
+    const { error } = await supabase.rpc('claim_ghost', { gid: id, ghost })
+    if (error) toast(error.message); else { toast('Merged ✅'); load() }
   }
 
   const delExpense = async (eid: string) => {
@@ -130,6 +167,28 @@ export default function GroupPage() {
       <motion.main key={tab} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: "easeOut" }} className="space-y-3 px-4 pt-5">
         {tab === 'expenses' && (
           <>
+            <div className="no-print flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
+              {(['list', 'activity'] as const).map((v) => (
+                <button key={v} onClick={() => setView(v)} className={`relative flex-1 rounded-xl py-1.5 font-semibold ${view === v ? 'text-emerald-600' : 'text-slate-500'}`}>
+                  {view === v && <motion.span layoutId="viewpill" transition={spring} className="absolute inset-0 rounded-xl bg-white shadow" />}
+                  <span className="relative">{v === 'list' ? 'Expenses' : 'Activity'}</span>
+                </button>
+              ))}
+            </div>
+            {view === 'activity' ? (
+              <div className="card rise divide-y divide-slate-100 !p-1">
+                {activity.map((a) => {
+                  const d = describe(a, nameOf, cur)
+                  return (
+                    <div key={a.id} className="flex items-start gap-3 p-3">
+                      <span className="mt-0.5 text-xl">{d.icon}</span>
+                      <div className="min-w-0 flex-1 text-sm">{d.text}<div className="text-xs text-slate-400">{new Date(a.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div></div>
+                    </div>
+                  )
+                })}
+                {!activity.length && <p className="p-6 text-center text-sm text-slate-500">No activity yet.</p>}
+              </div>
+            ) : (<>
             {Object.entries(grouped).map(([d, list]) => (
               <div key={d} className="rise">
                 <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{dateLabel(d)}</p>
@@ -138,7 +197,7 @@ export default function GroupPage() {
                     const mine = e.expense_splits.find((s) => s.user_id === me)?.amount ?? 0
                     const lent = e.paid_by === me ? e.amount - mine : 0
                     return (
-                      <div key={e.id} className="rise p-3" style={{ animationDelay: `${Math.min(ei, 8) * 0.05}s` }}>
+                      <div key={e.id} onClick={() => setOpenId(e.id)} className="rise cursor-pointer rounded-2xl p-3 transition active:bg-slate-50" style={{ animationDelay: `${Math.min(ei, 8) * 0.05}s` }}>
                         <div className="flex items-center gap-3">
                           <CatIcon category={e.category} />
                           <div className="min-w-0 flex-1">
@@ -156,13 +215,7 @@ export default function GroupPage() {
                             ) : <div className="text-xs text-slate-400">not involved</div>}
                           </div>
                         </div>
-                        {(e.notes || e.receipt_path || e.created_by === me || isAdmin) && (
-                          <div className="no-print mt-2 flex items-center gap-3 pl-14 text-xs text-slate-500">
-                            {e.notes && <span className="flex-1 truncate">{e.notes}</span>}
-                            {e.receipt_path && <button className="font-medium text-emerald-600" onClick={() => viewReceipt(e.receipt_path!)}>Receipt</button>}
-                            {(e.created_by === me || isAdmin) && <button className="font-medium text-rose-500" onClick={() => delExpense(e.id)}>Delete</button>}
-                          </div>
-                        )}
+                        {e.notes && <p className="mt-1 truncate pl-14 text-xs text-slate-500">{e.notes}</p>}
                       </div>
                     )
                   })}
@@ -180,6 +233,7 @@ export default function GroupPage() {
             {!expenses.length && !settlements.length && (
               <div className="card py-12 text-center"><div className="text-4xl">🧾</div><p className="mt-3 font-semibold">No expenses yet</p><p className="text-sm text-slate-500">Tap the + button to add the first one.</p></div>
             )}
+          </>)}
           </>
         )}
 
@@ -207,14 +261,20 @@ export default function GroupPage() {
                   <div className="truncate"><b>{names[p.from]}</b> → <b>{names[p.to]}</b></div>
                   <div className="font-bold text-emerald-600">{fmt(p.amount, cur)}</div>
                 </div>
-                <button className="btn !px-4 !py-2 text-sm" onClick={() => settle(p.from, p.to, p.amount)}>Settle</button>
+                <div className="flex flex-col gap-1.5">
+                  {p.from === me && members.find((m) => m.user_id === p.to)?.profiles.upi_id && (
+                    <a className="btn-ghost !px-3 !py-1.5 text-sm" href={upiLink(members.find((m) => m.user_id === p.to)!.profiles.upi_id!, nameOf(p.to), p.amount, `SplitIt ${group.name}`)}>Pay UPI</a>
+                  )}
+                  {p.to === me && <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={() => remind(p.from, p.amount)}>Remind</button>}
+                  <button className="btn !px-4 !py-1.5 text-sm" onClick={() => settle(p.from, p.to, p.amount)}>Settle</button>
+                </div>
               </div>
             ))}
             {!plan.length && <div className="card py-10 text-center"><div className="text-4xl">🎉</div><p className="mt-2 font-semibold">Everyone is settled up</p></div>}
           </>
         )}
 
-        {tab === 'insights' && <Insights expenses={expenses} names={names} cur={cur} />}
+        {tab === 'insights' && <Insights expenses={expenses} names={names} cur={cur} group={group} isAdmin={!!isAdmin} reload={load} />}
 
         {tab === 'members' && (
           <>
@@ -238,6 +298,11 @@ export default function GroupPage() {
                   <Avatar name={m.profiles.name} size={40} />
                   <span className="flex-1 font-medium">{names[m.user_id]}</span>
                   {m.role === 'admin' && <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">Admin</span>}
+                  {m.profiles.is_ghost && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500">no login</span>}
+                  {m.profiles.is_ghost && <button className="text-sm font-medium text-emerald-600" onClick={() => claim(m.user_id, m.profiles.name)}>This is me</button>}
+                  {isAdmin && !m.profiles.is_ghost && m.user_id !== me && (
+                    <button className="text-sm font-medium text-indigo-600" onClick={() => setRole(m.user_id, m.role === 'admin' ? 'member' : 'admin')}>{m.role === 'admin' ? 'Demote' : 'Make admin'}</button>
+                  )}
                   {isAdmin && m.user_id !== me && (
                     <button className="text-sm font-medium text-rose-500" onClick={async () => {
                       if (confirm(`Remove ${m.profiles.name}?`)) { await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', m.user_id); load() }
@@ -246,6 +311,10 @@ export default function GroupPage() {
                 </div>
               ))}
             </div>
+            <form onSubmit={addGhost} className="card flex gap-2 !p-2">
+              <input className="input !bg-transparent !ring-0" placeholder="Add a friend by name (no login needed)" value={ghostName} onChange={(e) => setGhostName(e.target.value)} />
+              <button className="btn !px-4">Add</button>
+            </form>
             {isAdmin ? (
               <button className="btn-ghost w-full !text-rose-600" onClick={async () => {
                 if (confirm('Delete this group and all its expenses forever?')) { await supabase.from('groups').delete().eq('id', id); nav('/') }
@@ -259,11 +328,13 @@ export default function GroupPage() {
         )}
       </motion.main>
 
+      <ExpenseSheet expense={expenses.find((x) => x.id === openId) ?? null} names={names} cur={cur} me={me} isAdmin={!!isAdmin} onClose={() => setOpenId(null)} onChanged={load} />
+
       <motion.nav initial={{ y: 120 }} animate={{ y: 0 }} transition={{ ...spring, delay: 0.2 }} className="no-print fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md items-center justify-around rounded-[1.75rem] bg-white/90 px-2 py-2 shadow-[0_10px_40px_rgba(15,23,42,.18)] ring-1 ring-slate-900/5 backdrop-blur-xl">
           {tabs.slice(0, 2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
           <motion.div className="-mt-9" whileTap={{ scale: 0.82 }} whileHover={{ scale: 1.08, rotate: 90 }} transition={spring}>
-            <Link to={`/g/${id}/add`} aria-label="Add expense" className="pulse-ring relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-xl shadow-emerald-500/40 ring-4 ring-[#f5f7fb]">{Icon.plus}</Link>
+            <Link to={`/g/${id}/add`} aria-label="Add expense" className="pulse-ring relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-xl shadow-emerald-500/40 ring-4 ring-[var(--app-bg)]">{Icon.plus}</Link>
           </motion.div>
           {tabs.slice(2).map((t) => <DockBtn key={t.key} t={t} active={tab === t.key} onClick={() => setTab(t.key)} />)}
         </div>
@@ -282,7 +353,60 @@ function DockBtn({ t, active, onClick }: { t: { label: string; icon: ReactElemen
   )
 }
 
-function Insights({ expenses, names, cur }: { expenses: Expense[]; names: Record<string, string>; cur: string }) {
+const CURS = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'THB']
+
+function BudgetRing({ pct }: { pct: number }) {
+  const r = 44, c = 2 * Math.PI * r
+  const color = pct >= 100 ? '#ef4444' : pct >= 80 ? '#f59e0b' : '#10b981'
+  return (
+    <svg width="108" height="108" viewBox="0 0 108 108" className="-rotate-90">
+      <circle cx="54" cy="54" r={r} fill="none" stroke="currentColor" strokeWidth="10" className="text-slate-200" />
+      <motion.circle cx="54" cy="54" r={r} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" strokeDasharray={c}
+        initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - Math.min(pct, 100) / 100) }} transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }} />
+    </svg>
+  )
+}
+
+function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: Expense[]; names: Record<string, string>; cur: string; group: Group; isAdmin: boolean; reload: () => void }) {
+  const now = new Date()
+  const monthKey = now.toISOString().slice(0, 7)
+  const monthSpend = expenses.filter((e) => e.expense_date.startsWith(monthKey)).reduce((s, e) => s + e.amount, 0)
+  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const forecast = (monthSpend / Math.max(now.getDate(), 1)) * dim
+  const budget = group.budget_monthly ?? 0
+  const pct = budget > 0 ? (monthSpend / budget) * 100 : 0
+  const [budgetInput, setBudgetInput] = useState(budget ? String(budget) : '')
+  const saveBudget = async () => {
+    const v = parseFloat(budgetInput)
+    const { error } = await supabase.from('groups').update({ budget_monthly: v > 0 ? v : null }).eq('id', group.id)
+    if (error) toast(error.message); else { toast('Budget saved'); reload() }
+  }
+  const setCurrency = async (c: string) => {
+    const { error } = await supabase.from('groups').update({ currency: c }).eq('id', group.id)
+    if (error) toast(error.message); else { toast(`Group currency → ${c}`); reload() }
+  }
+  const smart = useMemo(() => {
+    if (!expenses.length) return []
+    const out: { icon: string; text: string }[] = []
+    const byCat: Record<string, number> = {}
+    expenses.forEach((e) => { byCat[e.category] = (byCat[e.category] ?? 0) + e.amount })
+    const tot = expenses.reduce((s, e) => s + e.amount, 0)
+    const top = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0]
+    out.push({ icon: '🏆', text: `${top[0][0].toUpperCase() + top[0].slice(1)} is your biggest category — ${Math.round((top[1] / tot) * 100)}% of all spending.` })
+    const big = [...expenses].sort((a, b) => b.amount - a.amount)[0]
+    out.push({ icon: '💎', text: `Biggest expense: “${big.description}” at ${fmt(big.amount, cur)}.` })
+    const wk = expenses.filter((e) => [0, 6].includes(new Date(e.expense_date + 'T00:00').getDay()))
+    const wd = expenses.filter((e) => ![0, 6].includes(new Date(e.expense_date + 'T00:00').getDay()))
+    if (wk.length && wd.length) {
+      const a = wk.reduce((s, e) => s + e.amount, 0) / wk.length, b = wd.reduce((s, e) => s + e.amount, 0) / wd.length
+      out.push({ icon: '📅', text: a > b ? `Weekend expenses average ${Math.round((a / b - 1) * 100)}% more than weekdays.` : `Weekday expenses average ${Math.round((b / a - 1) * 100)}% more than weekends.` })
+    }
+    const payers: Record<string, number> = {}
+    expenses.forEach((e) => { payers[e.paid_by] = (payers[e.paid_by] ?? 0) + 1 })
+    const p = Object.entries(payers).sort((a, b) => b[1] - a[1])[0]
+    out.push({ icon: '💳', text: `${names[p[0]]} ${p[0] === Object.keys(names).find((k) => names[k] === 'You') ? 'usually pay' : 'usually pays'} — ${p[1]} of ${expenses.length} expenses.` })
+    return out
+  }, [expenses, names, cur])
   const byCat = useMemo(() => {
     const m: Record<string, number> = {}
     expenses.forEach((e) => { m[e.category] = (m[e.category] ?? 0) + e.amount })
@@ -302,6 +426,37 @@ function Insights({ expenses, names, cur }: { expenses: Expense[]; names: Record
   if (!expenses.length) return <div className="card py-12 text-center"><div className="text-4xl">📊</div><p className="mt-2 font-semibold">Nothing to show yet</p><p className="text-sm text-slate-500">Add expenses to see insights.</p></div>
   return (
     <>
+      <div className="card rise">
+        <div className="flex items-center gap-4">
+          {budget > 0 ? (
+            <div className="relative shrink-0"><BudgetRing pct={pct} /><div className="absolute inset-0 flex items-center justify-center text-lg font-extrabold">{Math.round(pct)}%</div></div>
+          ) : <div className="flex h-[108px] w-[108px] shrink-0 items-center justify-center rounded-full bg-slate-100 text-3xl">🎯</div>}
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">Monthly budget</p>
+            {budget > 0 ? (
+              <>
+                <p className="text-sm text-slate-500">{fmt(monthSpend, cur)} of {fmt(budget, cur)} this month</p>
+                <p className={`mt-1 text-sm font-semibold ${pct >= 100 ? 'text-rose-500' : pct >= 80 ? 'text-amber-500' : 'text-emerald-600'}`}>
+                  {pct >= 100 ? `Over by ${fmt(monthSpend - budget, cur)}` : pct >= 80 ? `Careful — only ${fmt(budget - monthSpend, cur)} left` : `${fmt(budget - monthSpend, cur)} left`}
+                </p>
+                <p className="text-xs text-slate-400">On pace for {fmt(forecast, cur)} by month end</p>
+              </>
+            ) : <p className="text-sm text-slate-500">{isAdmin ? 'Set a limit to track this month.' : 'No budget set.'}</p>}
+          </div>
+        </div>
+        {isAdmin && (
+          <div className="mt-3 flex gap-2">
+            <input className="input !py-2" type="number" inputMode="decimal" placeholder="Monthly budget" value={budgetInput} onChange={(e) => setBudgetInput(e.target.value)} />
+            <button className="btn !px-4 !py-2 text-sm" onClick={saveBudget}>Save</button>
+            <select className="input !w-24 !py-2" value={group.currency} onChange={(e) => setCurrency(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select>
+          </div>
+        )}
+      </div>
+      {smart.map((x, i) => (
+        <motion.div key={i} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: i * 0.07 }} className="card flex items-start gap-3 !py-3">
+          <span className="text-2xl">{x.icon}</span><p className="text-sm">{x.text}</p>
+        </motion.div>
+      ))}
       <div className="card rise text-center"><p className="text-sm text-slate-500">Total spent</p><p className="text-3xl font-extrabold tracking-tight"><AnimatedNumber value={total} format={(n) => fmt(n, cur)} /></p></div>
       <div className="card rise">
         <p className="mb-2 font-bold">By category</p>

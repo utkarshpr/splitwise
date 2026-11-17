@@ -4,7 +4,10 @@ import { BrowserRouter } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import { AuthProvider } from './lib/auth'
+import { initTheme } from './lib/theme'
 import './index.css'
+
+initTheme()
 
 registerSW({ immediate: true })
 
