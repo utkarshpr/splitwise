@@ -12,6 +12,7 @@ import FilterBar, { matches, NO_FILTER, type Filter } from '../components/Filter
 import DefaultSplit from '../components/DefaultSplit'
 import { shareStatement } from '../lib/statement'
 import { localDate } from '../lib/date'
+import { showNotification } from '../lib/push'
 import { settleMoment } from '../components/SettleMoment'
 import { animate, motion, useDragControls, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import { AnimatedNumber, Avatar, CatIcon, Ico, LoadError, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
@@ -83,7 +84,7 @@ export default function GroupPage() {
     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `group_id=eq.${id}` }, (p) => {
       const a = p.new as Activity
       if (a.actor === me || document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return
-      new Notification('SplitIt', { body: describeRef.current(a), icon: '/icon-192.png' })
+      showNotification(describeRef.current(a)).catch(() => {})
     })
     ch.subscribe()
     return () => { clearTimeout(timer); supabase.removeChannel(ch) }
