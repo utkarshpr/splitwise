@@ -82,7 +82,7 @@ export function ToastHost() {
     return () => { listeners.delete(l) }
   }, [])
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-50 flex flex-col items-center gap-2 px-4">
       <AnimatePresence>
         {items.map((t) => (
           <motion.div key={t.id} initial={{ opacity: 0, y: -24, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -16, scale: 0.95 }}
@@ -140,7 +140,7 @@ export function NavBar({ title, left, right }: { title: string; left?: ReactNode
   const op = useTransform(scrollY, [56, 104], [0, 1])
   const ty = useTransform(scrollY, [56, 104], [10, 0])
   return (
-    <div className="no-print fixed inset-x-0 top-0 z-30">
+    <div className="no-print fixed inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)]">
       <motion.div style={{ opacity: bg }} className="absolute inset-0 border-b border-[var(--border)] bg-[var(--app-bg)]/75 backdrop-blur-xl" />
       <div className="relative mx-auto flex h-14 max-w-lg items-center justify-between px-4">
         <div className="flex min-w-[88px] items-center">{left}</div>

@@ -216,4 +216,5 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 
 @media print { .no-print { display: none !important; } body { background: white; } }
 
-
+/* Keep page content below the notch or Dynamic Island. Zero on screens without one. */
+body { padding-top: env(safe-area-inset-top); }

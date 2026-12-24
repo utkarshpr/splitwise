@@ -105,10 +105,12 @@ export const supabase: any = {
   },
   channel: () => channel, removeChannel() {},
   auth: {
-    getSession: async () => ({ data: { session } }),
+    getSession: async () => ({ data: { session: localStorage.getItem("signedout") ? null : session } }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     signOut: async () => ({}), resetPasswordForEmail: async () => ({ error: null }), updateUser: async () => ({ data: {}, error: null }), signInWithPassword: async () => ({ data: {}, error: null }),
     signUp: async () => ({ data: { session }, error: null }), signInAnonymously: async () => ({ data: { user: session.user }, error: null }),
   },
   storage: { from: () => ({ upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: '#' } }) }) },
 }
+
+;{ const w = window as unknown as { rs: number }; w.rs = 0; const o = history.replaceState.bind(history); history.replaceState = (...a) => { w.rs++; o(...a) } }

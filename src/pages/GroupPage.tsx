@@ -13,6 +13,7 @@ import DefaultSplit from '../components/DefaultSplit'
 import { shareStatement } from '../lib/statement'
 import { localDate } from '../lib/date'
 import { showNotification } from '../lib/push'
+import { siteUrl } from '../lib/site'
 import { settleMoment } from '../components/SettleMoment'
 import { animate, motion, useDragControls, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import { AnimatedNumber, Avatar, CatIcon, Ico, LoadError, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
@@ -98,7 +99,7 @@ export default function GroupPage() {
   const nameOf = (u?: string | null) => (u ? names[u] ?? 'Someone' : 'Someone')
   const describeRef = useRef<(a: Activity) => string>(() => '')
   describeRef.current = (a: Activity) => { const d = describe(a, nameOf, cur); return d.text }
-  const link = group ? `${location.origin}/join/${group.invite_code}` : ''
+  const link = group ? `${siteUrl()}/join/${group.invite_code}` : ''
 
   const share = async () => {
     const data = { title: `Join ${group!.name} on SplitIt`, text: `Join "${group!.name}" to split expenses:`, url: link }

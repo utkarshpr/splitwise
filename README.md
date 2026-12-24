@@ -36,3 +36,11 @@ and light/dark mode. Icons are Lucide, switching to pixel-art icons in the Pixel
 
 ## Visual preview without Supabase
 `npx vite --config vite.demo.config.ts --port 5174` runs the UI against an in-memory demo backend (`src/demo/fake.ts`).
+
+## iPhone app (Xcode)
+1. Put your Supabase values and `VITE_SITE_URL` in `.env`.
+2. `npm run ios` (rebuild and copy the web app into the Xcode project; repeat after every change).
+3. `open ios/App/App.xcodeproj`, choose your team under Signing & Capabilities, pick your iPhone and press Run.
+
+With a free Apple ID the app stops opening after 7 days until you run it from Xcode again.
+Not available inside the app: app lock, notifications, CSV/backup download and PDF printing. Use the website for those.

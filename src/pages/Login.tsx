@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Logo } from '../components/ui'
+import { siteUrl } from '../lib/site'
 import PasswordInput from '../components/PasswordInput'
 
 export default function Login() {
@@ -19,7 +20,7 @@ export default function Login() {
   const forgot = async () => {
     if (!email) return setErr('Type your email above first')
     setErr('')
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset` })
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${siteUrl()}/reset` })
     setErr(error ? error.message : 'If that email has an account, a reset link is on its way.')
   }
 

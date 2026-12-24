@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 // Device-local biometric lock (Face ID / fingerprint / Windows Hello) via WebAuthn.
 // It guards the app screen on this device; it is a privacy convenience, not server-side auth.
 const KEY = 'lock-cred'
@@ -6,7 +7,8 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 const rand = (n: number) => crypto.getRandomValues(new Uint8Array(n))
 
 export const lockEnabled = () => !!localStorage.getItem(KEY)
-export const lockSupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential
+// Web passkeys do not work inside the iPhone app's local address, so do not offer a lock that could not be opened.
+export const lockSupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential && !Capacitor.isNativePlatform()
 export const disableLock = () => localStorage.removeItem(KEY)
 
 export async function enableLock(userName: string) {
