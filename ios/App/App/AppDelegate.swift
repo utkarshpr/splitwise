@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import LocalAuthentication
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -66,5 +67,33 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
+}
+
+// Face ID / Touch ID with passcode fallback, used by src/lib/lock.ts.
+@objc(DeviceLockPlugin)
+class DeviceLockPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "DeviceLockPlugin"
+    let jsName = "DeviceLock"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "isSecure", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "verify", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func isSecure(_ call: CAPPluginCall) {
+        call.resolve(["value": LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)])
+    }
+
+    @objc func verify(_ call: CAPPluginCall) {
+        let reason = call.getString("reason") ?? "Unlock"
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, error in
+            if ok { call.resolve() } else { call.reject(error?.localizedDescription ?? "Not verified") }
+        }
+    }
+}
+
+class MainViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(DeviceLockPlugin())
     }
 }

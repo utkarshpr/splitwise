@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 
 export type Theme = 'system' | 'light' | 'dark'
-export type Skin = 'apple' | 'pixel' | 'sunset' | 'ocean' | 'neon'
+export type Skin = 'apple' | 'pixel' | 'sunset' | 'ocean' | 'neon' | 'premium'
 
 export const SKINS: { id: Skin; name: string; tagline: string; font: string; swatch: [string, string, string]; bg: string }[] = [
   { id: 'apple', name: 'Apple', tagline: 'Clean & minimal', font: 'Inter, system-ui, sans-serif', swatch: ['#0071e3', '#34c759', '#ff9f0a'], bg: '#f5f5f7' },
+  { id: 'premium', name: 'Premium', tagline: 'Black & gold', font: '"Plus Jakarta Sans", sans-serif', swatch: ['#17150f', '#b8933f', '#e8d8ac'], bg: '#f7f5f0' },
   { id: 'pixel', name: 'Pixel', tagline: '8-bit retro arcade', font: '"Pixelify Sans", monospace', swatch: ['#ee4266', '#ffd23f', '#3bceac'], bg: '#fff1d6' },
   { id: 'sunset', name: 'Sunset', tagline: 'Warm & vibrant', font: 'Outfit, sans-serif', swatch: ['#ff8a4c', '#ff4d8d', '#8b5cf6'], bg: '#fff4ec' },
   { id: 'ocean', name: 'Ocean', tagline: 'Cool & calm', font: '"Plus Jakarta Sans", sans-serif', swatch: ['#06b6d4', '#3b82f6', '#6366f1'], bg: '#eefafa' },

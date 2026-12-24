@@ -199,9 +199,10 @@ export default function Settings() {
 
       <Section title="Security & alerts">
         {lockSupported() && (
-          <button className="btn-ghost w-full justify-between" onClick={toggleLock}><span className="flex items-center gap-2"><Ico n="lock" size={18} /> App lock (Face ID / fingerprint)</span><b className={locked ? 'text-emerald-600' : 'text-slate-400'}>{locked ? 'On' : 'Off'}</b></button>
+          <button className="btn-ghost w-full justify-between" onClick={toggleLock}><span className="flex items-center gap-2"><Ico n="lock" size={18} /> App lock</span><b className={locked ? 'text-emerald-600' : 'text-slate-400'}>{locked ? 'On' : 'Off'}</b></button>
         )}
         {notifSupported() && <button className="btn-ghost w-full justify-between" onClick={async () => toast(await enableNotifications())}><span className="flex items-center gap-2"><Ico n="bell" size={18} /> Enable notifications</span><span className="text-slate-400">{Notification.permission === 'granted' ? 'On' : 'Tap'}</span></button>}
+        {!notifSupported() && <p className="px-1 text-sm text-slate-500">Notifications aren't available here. Use SplitIt added to your Home Screen from Safari.</p>}
       </Section>
 
       <Section title="Your data">

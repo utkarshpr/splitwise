@@ -1,5 +1,6 @@
 {
   "appId": "com.utkarshpr.splitit",
   "appName": "SplitIt",
-  "webDir": "dist"
+  "webDir": "dist",
+  "backgroundColor": "#0b0b0c"
 }
