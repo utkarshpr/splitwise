@@ -41,20 +41,30 @@ export default function Groups() {
     if (new URLSearchParams(location.search).get('add') && last) nav(`/g/${last}/add`, { replace: true })
   }, [])
 
-  const nets = useMemo(() => {
-    const n: Record<string, number> = {}
-    for (const p of pays) {
-      if (p.paid_by === me) n[p.group_id] = (n[p.group_id] ?? 0) + p.amount
-      for (const sp of p.expense_splits) if (sp.user_id === me) n[p.group_id] = (n[p.group_id] ?? 0) - sp.amount
-    }
+  // Per group: what others owe me (get) and what I owe (give), kept apart so both show on top.
+  const sides = useMemo(() => {
+    const out: Record<string, { get: number; give: number }> = {}
+    const of = (g: string) => (out[g] ??= { get: 0, give: 0 })
+    for (const p of pays)
+      for (const sp of p.expense_splits) {
+        if (p.paid_by === me && sp.user_id !== me) of(p.group_id).get += sp.amount
+        if (p.paid_by !== me && sp.user_id === me) of(p.group_id).give += sp.amount
+      }
     for (const s of sets) {
-      if (s.from_user === me) n[s.group_id] = (n[s.group_id] ?? 0) + s.amount
-      if (s.to_user === me) n[s.group_id] = (n[s.group_id] ?? 0) - s.amount
+      if (s.from_user === me) of(s.group_id).give -= s.amount
+      if (s.to_user === me) of(s.group_id).get -= s.amount
     }
-    return n
+    for (const x of Object.values(out)) {
+      // Nothing left to pay overall means both sides are done. A side paid past zero moves to the other.
+      if (Math.abs(x.get - x.give) < 0.005) x.get = x.give = 0
+      else if (x.get < 0) { x.give -= x.get; x.get = 0 }
+      else if (x.give < 0) { x.get -= x.give; x.give = 0 }
+    }
+    return out
   }, [pays, sets, me])
-  const owed = Object.values(nets).filter((v) => v > 0.005).reduce((a, b) => a + b, 0)
-  const owe = Object.values(nets).filter((v) => v < -0.005).reduce((a, b) => a - b, 0)
+  const nets = Object.fromEntries(Object.entries(sides).map(([g, x]) => [g, x.get - x.give]))
+  const owed = Object.values(sides).reduce((a, x) => a + x.get, 0)
+  const owe = Object.values(sides).reduce((a, x) => a + x.give, 0)
   const overall = owed - owe
 
   const create = async (e: React.FormEvent) => {
