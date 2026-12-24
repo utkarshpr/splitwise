@@ -5,6 +5,7 @@ import { CelebrateHost, ToastHost } from './components/ui'
 import { useAuth } from './lib/auth'
 import { configured } from './lib/supabase'
 import { flushQueue } from './lib/queue'
+import { SettleHost } from './components/SettleMoment'
 import Login from './pages/Login'
 import Join from './pages/Join'
 import Groups from './pages/Groups'
@@ -72,6 +73,7 @@ export default function App() {
     <>
       <ToastHost />
       <CelebrateHost />
+      <SettleHost />
       {locked && session && <LockScreen onUnlock={() => setLocked(false)} />}
       <div className="overflow-x-clip">
       <AnimatePresence mode="popLayout" custom={dirRef.current} initial={false}>

@@ -6,6 +6,9 @@ import { useAuth } from '../lib/auth'
 import { fmt, netBalances, simplify, upiLink } from '../lib/money'
 import { describe } from '../lib/activity'
 import ExpenseSheet from '../components/ExpenseSheet'
+import PullToRefresh from '../components/PullToRefresh'
+import Recap from '../components/Recap'
+import { settleMoment } from '../components/SettleMoment'
 import { animate, motion, useDragControls, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import { AnimatedNumber, Avatar, CatIcon, Ico, LoadError, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
 import type { Activity, Expense, Group, Member, Settlement } from '../lib/types'
@@ -103,7 +106,9 @@ export default function GroupPage() {
   const settle = async (from: string, to: string, amount: number) => {
     if (!confirm(`Record that ${names[from]} paid ${names[to]} ${fmt(amount, cur)}?`)) return
     const { error } = await supabase.from('settlements').insert({ group_id: id, from_user: from, to_user: to, amount })
-    if (error) toast(error.message); else { burst('Settled up'); load() }
+    if (error) return toast(error.message)
+    const who = (u: string) => members.find((m) => m.user_id === u)?.profiles.name ?? names[u]
+    settleMoment({ from: who(from), to: who(to), amount, cur }); load()
   }
 
   const remind = (from: string, amount: number) => {
@@ -158,6 +163,7 @@ export default function GroupPage() {
 
   return (
     <div className="mx-auto max-w-lg pb-32">
+      <PullToRefresh onRefresh={load} />
       <NavBar title={group.name}
         left={<Link to="/" className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-white ring-1 ring-[var(--border)]" aria-label="Back"><Ico n="back" /></Link>}
         right={<ThemeToggle className="!h-9 !w-9 !text-base" />} />
@@ -397,6 +403,7 @@ function BudgetRing({ pct }: { pct: number }) {
 }
 
 function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: Expense[]; names: Record<string, string>; cur: string; group: Group; isAdmin: boolean; reload: () => void }) {
+  const [recap, setRecap] = useState(false)
   const now = new Date()
   const monthKey = now.toISOString().slice(0, 7)
   const monthSpend = expenses.filter((e) => e.expense_date.startsWith(monthKey)).reduce((s, e) => s + e.amount, 0)
@@ -455,6 +462,8 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
   if (!expenses.length) return <div className="card py-12 text-center"><div className="text-4xl">📊</div><p className="mt-2 font-semibold">Nothing to show yet</p><p className="text-sm text-slate-500">Add expenses to see insights.</p></div>
   return (
     <>
+      {expenses.length > 0 && <button className="btn w-full" onClick={() => setRecap(true)}>▶ Play monthly recap</button>}
+      {recap && <Recap expenses={expenses} names={names} cur={cur} onClose={() => setRecap(false)} />}
       <div className="card rise">
         <div className="flex items-center gap-4">
           {budget > 0 ? (

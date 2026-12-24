@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { fmt } from '../lib/money'
 import { AnimatedNumber, Avatar, LoadError, Logo, NavBar, Skeleton, ThemeToggle, burst, spring } from '../components/ui'
+import PullToRefresh from '../components/PullToRefresh'
 import type { Group } from '../lib/types'
 
 const GRADS = ['bg-[#0071e3]', 'bg-[#34c759]', 'bg-[#ff9f0a]', 'bg-[#af52de]', 'bg-[#ff375f]', 'bg-[#5ac8fa]']
@@ -82,6 +83,7 @@ export default function Groups() {
 
   return (
     <div className="mx-auto max-w-lg px-4 pb-12 pt-2">
+      <PullToRefresh onRefresh={load} />
       <NavBar title="SplitIt" left={<Logo size={30} />}
         right={<><ThemeToggle className="!h-9 !w-9 !text-base" /><Link to="/settings" aria-label="Settings">{profile && <Avatar name={profile.name} size={36} />}</Link></>} />
       <header className="mb-4 px-1 pt-12">
@@ -120,7 +122,7 @@ export default function Groups() {
           return (
             <motion.div key={g.id} initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.1 + i * 0.06 }} whileHover={{ y: -4 }} whileTap={{ scale: 0.97 }}>
-              <Link to={`/g/${g.id}`} className="card flex items-center gap-4">
+              <Link to={`/g/${g.id}`} className="card flex flex-wrap items-center gap-4">
                 <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${GRADS[i % GRADS.length]} text-2xl font-semibold text-white`}>
                   {g.name[0]?.toUpperCase()}
                 </span>
@@ -136,6 +138,7 @@ export default function Groups() {
                     </>
                   )}
                 </div>
+                {sides[g.id] && sides[g.id].get + sides[g.id].give > 0 && <BalanceBar {...sides[g.id]} delay={0.25 + i * 0.06} />}
               </Link>
             </motion.div>
           )
@@ -147,6 +150,22 @@ export default function Groups() {
             <p className="text-sm text-slate-500">Create one above, then share its link with friends.</p>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** How much is owed each way in a group: green is owed to you, red is what you owe. */
+function BalanceBar({ get, give, delay }: { get: number; give: number; delay: number }) {
+  const part = (v: number, color: string) => v > 0 && (
+    <motion.span className={`h-full rounded-full ${color}`} initial={{ width: 0 }} animate={{ width: `${(v / (get + give)) * 100}%` }} transition={{ ...spring, delay }} />
+  )
+  return (
+    <div className="w-full" role="img" aria-label={`Owed to you ${fmt(get)}, you owe ${fmt(give)}`}>
+      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100">{part(get, 'bg-current text-emerald-600')}{part(give, 'bg-current text-rose-500')}</div>
+      <div className="mt-1.5 flex justify-between text-[12px] font-medium">
+        <span className="text-emerald-600">{get > 0 && `Owed to you ${fmt(get)}`}</span>
+        <span className="text-rose-500">{give > 0 && `You owe ${fmt(give)}`}</span>
       </div>
     </div>
   )
