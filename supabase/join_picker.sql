@@ -29,3 +29,39 @@ begin
   return gid;
 end $$;
 grant execute on function join_group_as(text, uuid) to authenticated;
+
+-- Merge step used above (and by "This is me"). Same as in v2.sql.
+create or replace function claim_ghost(gid uuid, ghost uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if not is_member(gid) then raise exception 'not a member'; end if;
+  if not exists (select 1 from profiles where id = ghost and is_ghost)
+     or not exists (select 1 from group_members where group_id = gid and user_id = ghost) then
+    raise exception 'not a name-only member of this group';
+  end if;
+  update expense_splits s set amount = s.amount + g.amount
+    from expense_splits g, splitit_expenses e
+    where g.user_id = ghost and s.user_id = me and s.expense_id = g.expense_id
+      and e.id = g.expense_id and e.group_id = gid;
+  delete from expense_splits g using splitit_expenses e
+    where g.user_id = ghost and e.id = g.expense_id and e.group_id = gid
+      and exists (select 1 from expense_splits s where s.expense_id = g.expense_id and s.user_id = me);
+  update expense_splits g set user_id = me from splitit_expenses e
+    where g.user_id = ghost and e.id = g.expense_id and e.group_id = gid;
+  update splitit_expenses set paid_by = me where group_id = gid and paid_by = ghost;
+  update settlements set from_user = me where group_id = gid and from_user = ghost;
+  update settlements set to_user = me where group_id = gid and to_user = ghost;
+  delete from group_members where group_id = gid and user_id = ghost;
+  if not exists (select 1 from group_members where user_id = ghost) and
+     not exists (select 1 from expense_splits where user_id = ghost) and
+     not exists (select 1 from splitit_expenses where paid_by = ghost or created_by = ghost) and
+     not exists (select 1 from settlements where from_user = ghost or to_user = ghost or created_by = ghost) then
+    -- A renamed or foreign table may still point at this profile. Keep it then; the merge still stands.
+    begin
+      delete from profiles where id = ghost;
+    exception when foreign_key_violation then null;
+    end;
+  end if;
+end $$;
+grant execute on function claim_ghost(uuid, uuid) to authenticated;

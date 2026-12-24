@@ -172,7 +172,11 @@ begin
      not exists (select 1 from expense_splits where user_id = ghost) and
      not exists (select 1 from splitit_expenses where paid_by = ghost or created_by = ghost) and
      not exists (select 1 from settlements where from_user = ghost or to_user = ghost or created_by = ghost) then
-    delete from profiles where id = ghost;
+    -- A renamed or foreign table may still point at this profile. Keep it then; the merge still stands.
+    begin
+      delete from profiles where id = ghost;
+    exception when foreign_key_violation then null;
+    end;
   end if;
 end $$;
 grant execute on function claim_ghost(uuid, uuid) to authenticated;
