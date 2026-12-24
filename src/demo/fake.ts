@@ -95,6 +95,7 @@ export const supabase: any = {
   from: (t: string) => new Q(t),
   rpc: async (fn: string, a: any) => {
     if (fn === 'group_preview') { const g = db.groups.find((x) => x.invite_code === a.code); return { data: g ? [{ ...g, member_count: 4 }] : [], error: null } }
+    if (fn === 'group_ghosts') { const g = db.groups.find((x) => x.invite_code === a.code); return { data: db.group_members.filter((m) => m.group_id === g?.id).map((m) => db.profiles.find((p) => p.id === m.user_id)!).filter((p) => p.is_ghost), error: null } }
     if (fn === 'join_group') return { data: db.groups.find((x) => x.invite_code === a.code)?.id, error: null }
     if (fn === 'add_ghost_member') { const id = uid(); db.profiles.push({ id, name: a.nm, is_ghost: true }); db.group_members.push({ group_id: a.gid, user_id: id, role: 'member' }); return { data: id, error: null } }
     if (fn === 'set_member_role') { const m = db.group_members.find((x) => x.group_id === a.gid && x.user_id === a.uid); if (m) m.role = a.new_role; return { error: null } }
