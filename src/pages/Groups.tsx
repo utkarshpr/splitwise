@@ -54,7 +54,7 @@ export default function Groups() {
     return n
   }, [pays, sets, me])
   const owed = Object.values(nets).filter((v) => v > 0.005).reduce((a, b) => a + b, 0)
-  const owe = -Object.values(nets).filter((v) => v < -0.005).reduce((a, b) => a + b, 0)
+  const owe = Object.values(nets).filter((v) => v < -0.005).reduce((a, b) => a - b, 0)
   const overall = owed - owe
 
   const create = async (e: React.FormEvent) => {
