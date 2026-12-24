@@ -51,7 +51,7 @@ export default function AddExpense() {
   useEffect(() => {
     ;(async () => {
       const [g, m] = await Promise.all([
-        supabase.from('groups').select('currency').eq('id', id).single(),
+        supabase.from('groups').select('*').eq('id', id).single(),
         supabase.from('group_members').select('*, profiles(id,name)').eq('group_id', id),
       ])
       const ms = (m.data ?? []) as Member[]
@@ -78,6 +78,15 @@ export default function AddExpense() {
           else { setMode('exact'); setVals(Object.fromEntries(e.expense_splits.map((s) => [s.user_id, String(s.amount)]))) }
         }
       } else {
+        // The group's default split wins over the remembered one.
+        const fixed = Object.entries((g.data?.default_split ?? {}) as Record<string, number>).filter(([u]) => ms.some((x) => x.user_id === u))
+        // Ignored once someone in it has left, since it would no longer add up.
+        if (Math.abs(fixed.reduce((s, [, v]) => s + v, 0) - 100) < 0.01) {
+          setMode('percent')
+          setSel(Object.fromEntries(ms.map((x) => [x.user_id, fixed.some(([u]) => u === x.user_id)])))
+          setVals(Object.fromEntries(fixed.map(([u, v]) => [u, String(v)])))
+          return
+        }
         // smart defaults: reuse how this group usually splits
         try {
           const d = JSON.parse(localStorage.getItem(`defaults:${id}`) ?? 'null') as { mode: Mode; sel: string[] } | null

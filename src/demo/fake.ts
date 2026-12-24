@@ -21,7 +21,7 @@ const db: Record<string, Row[]> = {
     { group_id: 'g1', user_id: 'u-priya', role: 'member' }, { group_id: 'g1', user_id: 'u-amit', role: 'member' },
     { group_id: 'g2', user_id: ME, role: 'member' }, { group_id: 'g2', user_id: 'u-rahul', role: 'admin' },
   ],
-  splitit_expenses: [], expense_splits: [], settlements: [], comments: [], reactions: [], activity: [],
+  splitit_expenses: [], expense_splits: [], settlements: [], comments: [], reactions: [], activity: [], deleted_expenses: [],
 }
 const all = ['u-me', 'u-rahul', 'u-priya', 'u-amit']
 const add = (desc: string, amount: number, paid: string, cat: string, ago: number, who = all, extra: Row = {}) => {
@@ -76,7 +76,7 @@ class Q implements PromiseLike<any> {
     }
     let m = rows.filter((r) => this.f.every((fn) => fn(r)))
     if (this.mode === 'update') { m.forEach((r) => Object.assign(r, this.pay)); return { data: null, error: null } }
-    if (this.mode === 'delete') { db[this.t] = rows.filter((r) => !m.includes(r)); return { data: null, error: null } }
+    if (this.mode === 'delete') { db[this.t] = rows.filter((r) => !m.includes(r)); return { data: this.ret ? m : null, error: null } }
     for (const [c, asc] of [...this.ord].reverse()) m = [...m].sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1))
     if (this.lim) m = m.slice(0, this.lim)
     const out = m.map((r) => this.embed(r))
@@ -105,7 +105,7 @@ export const supabase: any = {
   auth: {
     getSession: async () => ({ data: { session } }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-    signOut: async () => ({}), updateUser: async () => ({ data: {}, error: null }), signInWithPassword: async () => ({ data: {}, error: null }),
+    signOut: async () => ({}), resetPasswordForEmail: async () => ({ error: null }), updateUser: async () => ({ data: {}, error: null }), signInWithPassword: async () => ({ data: {}, error: null }),
     signUp: async () => ({ data: { session }, error: null }), signInAnonymously: async () => ({ data: { user: session.user }, error: null }),
   },
   storage: { from: () => ({ upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: '#' } }) }) },

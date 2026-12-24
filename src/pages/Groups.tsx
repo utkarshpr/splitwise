@@ -10,7 +10,7 @@ import type { Group } from '../lib/types'
 
 const GRADS = ['bg-[#0071e3]', 'bg-[#34c759]', 'bg-[#ff9f0a]', 'bg-[#af52de]', 'bg-[#ff375f]', 'bg-[#5ac8fa]']
 type Pay = { group_id: string; paid_by: string; amount: number; expense_splits: { user_id: string; amount: number }[] }
-type Set = { group_id: string; from_user: string; to_user: string; amount: number }
+type Set = { group_id: string; from_user: string; to_user: string; amount: number; confirmed?: boolean }
 
 export default function Groups() {
   const { profile, session } = useAuth()
@@ -28,7 +28,7 @@ export default function Groups() {
     const [g, e, s] = await Promise.all([
       supabase.from('groups').select('*').order('created_at', { ascending: false }),
       supabase.from('splitit_expenses').select('group_id, paid_by, amount, expense_splits(user_id, amount)'),
-      supabase.from('settlements').select('group_id, from_user, to_user, amount'),
+      supabase.from('settlements').select('*'),
     ])
     const failed = g.error ?? e.error ?? s.error
     if (failed) return setLoadErr(failed.message)
@@ -52,6 +52,7 @@ export default function Groups() {
         if (p.paid_by !== me && sp.user_id === me) of(p.group_id).give += sp.amount
       }
     for (const s of sets) {
+      if (s.confirmed === false) continue
       if (s.from_user === me) of(s.group_id).give -= s.amount
       if (s.to_user === me) of(s.group_id).get -= s.amount
     }

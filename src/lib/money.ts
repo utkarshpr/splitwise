@@ -34,6 +34,7 @@ export function netBalances(expenses: Expense[], settlements: Settlement[], user
     for (const s of e.expense_splits) add(s.user_id, -toPaise(s.amount))
   }
   for (const s of settlements) {
+    if (s.confirmed === false) continue
     add(s.from_user, toPaise(s.amount))
     add(s.to_user, -toPaise(s.amount))
   }

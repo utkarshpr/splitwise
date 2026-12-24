@@ -8,6 +8,10 @@ import { describe } from '../lib/activity'
 import ExpenseSheet from '../components/ExpenseSheet'
 import PullToRefresh from '../components/PullToRefresh'
 import Recap from '../components/Recap'
+import Deleted from '../components/Deleted'
+import FilterBar, { matches, NO_FILTER, type Filter } from '../components/FilterBar'
+import DefaultSplit from '../components/DefaultSplit'
+import { shareStatement } from '../lib/statement'
 import { settleMoment } from '../components/SettleMoment'
 import { animate, motion, useDragControls, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import { AnimatedNumber, Avatar, CatIcon, Ico, LoadError, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
@@ -28,9 +32,12 @@ export default function GroupPage() {
   const [settlements, setSettlements] = useState<Settlement[]>([])
   const [tab, setTab] = useState<Tab>('expenses')
   const [openId, setOpenId] = useState<string | null>(null)
-  const [view, setView] = useState<'list' | 'activity'>('list')
+  const [view, setView] = useState<'list' | 'activity' | 'deleted'>('list')
   const [activity, setActivity] = useState<Activity[]>([])
   const [ghostName, setGhostName] = useState('')
+  const [paying, setPaying] = useState<{ key: string; amount: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [filter, setFilter] = useState<Filter>(NO_FILTER)
   const [loadErr, setLoadErr] = useState('')
   const { scrollY } = useScroll()
   const heroY = useTransform(scrollY, [0, 240], [0, -34])
@@ -104,11 +111,27 @@ export default function GroupPage() {
   }
 
   const settle = async (from: string, to: string, amount: number) => {
-    if (!confirm(`Record that ${names[from]} paid ${names[to]} ${fmt(amount, cur)}?`)) return
-    const { error } = await supabase.from('settlements').insert({ group_id: id, from_user: from, to_user: to, amount })
+    setSaving(true)
+    const { data, error } = await supabase.from('settlements').insert({ group_id: id, from_user: from, to_user: to, amount }).select('*').single()
+    setSaving(false)
     if (error) return toast(error.message)
+    if (data?.confirmed === false) { setPaying(null); toast(`Waiting for ${nameOf(to)} to confirm`); return load() }
     const who = (u: string) => members.find((m) => m.user_id === u)?.profiles.name ?? names[u]
-    settleMoment({ from: who(from), to: who(to), amount, cur }); load()
+    setPaying(null); settleMoment({ from: who(from), to: who(to), amount, cur }); load()
+  }
+
+  const undoPayment = async (s: Settlement) => {
+    if (!confirm(`Remove the payment of ${fmt(s.amount, cur)} from ${names[s.from_user]} to ${names[s.to_user]}?`)) return
+    // Row-level security silently skips rows you may not delete, so ask for the deleted row back.
+    const { data, error } = await supabase.from('settlements').delete().eq('id', s.id).select('id')
+    if (error || !data?.length) return toast(error?.message ?? 'Only the person who recorded it or an admin can remove it')
+    toast('Payment removed'); load()
+  }
+
+  const confirmPayment = async (s: Settlement) => {
+    const { error } = await supabase.rpc('confirm_payment', { sid: s.id })
+    if (error) return toast(error.message)
+    settleMoment({ from: nameOf(s.from_user), to: nameOf(s.to_user), amount: s.amount, cur }); load()
   }
 
   const remind = (from: string, amount: number) => {
@@ -152,7 +175,9 @@ export default function GroupPage() {
   const myNet = net[me] ?? 0
   const status = myNet > 0.005 ? `You are owed ${fmt(myNet, cur)}` : myNet < -0.005 ? `You owe ${fmt(-myNet, cur)}` : 'You are all settled up'
   const total = expenses.reduce((s, e) => s + e.amount, 0)
-  const grouped = expenses.reduce<Record<string, Expense[]>>((acc, e) => { (acc[e.expense_date] ??= []).push(e); return acc }, {})
+  const shown = expenses.filter((e) => matches(e, filter))
+  const filtering = Object.values(filter).some(Boolean)
+  const grouped = shown.reduce<Record<string, Expense[]>>((acc, e) => { (acc[e.expense_date] ??= []).push(e); return acc }, {})
   const dateLabel = (d: string) => new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
   const tabs: { key: Tab; label: string; icon: ReactElement }[] = [
     { key: 'expenses', label: 'Expenses', icon: <Ico n="list" /> },
@@ -203,14 +228,14 @@ export default function GroupPage() {
         {tab === 'expenses' && (
           <>
             <div className="no-print flex gap-1 rounded-2xl bg-slate-100 p-1 text-sm">
-              {(['list', 'activity'] as const).map((v) => (
+              {(['list', 'activity', 'deleted'] as const).map((v) => (
                 <button key={v} onClick={() => setView(v)} className={`relative flex-1 rounded-xl py-1.5 font-semibold ${view === v ? 'accent' : 'text-slate-500'}`}>
                   {view === v && <motion.span layoutId="viewpill" transition={spring} className="pill-on absolute inset-0 rounded-xl" />}
-                  <span className="relative">{v === 'list' ? 'Expenses' : 'Activity'}</span>
+                  <span className="relative">{v === 'list' ? 'Expenses' : v === 'activity' ? 'Activity' : 'Deleted'}</span>
                 </button>
               ))}
             </div>
-            {view === 'activity' ? (
+            {view === 'deleted' ? <Deleted groupId={id!} cur={cur} onRestored={load} /> : view === 'activity' ? (
               <div className="card rise divide-y divide-slate-100 !p-1">
                 {activity.map((a) => {
                   const d = describe(a, nameOf, cur)
@@ -224,6 +249,8 @@ export default function GroupPage() {
                 {!activity.length && <p className="p-6 text-center text-sm text-slate-500">No activity yet.</p>}
               </div>
             ) : (<>
+            {expenses.length > 0 && <FilterBar value={filter} set={setFilter} expenses={expenses} names={names} />}
+            {filtering && <p className="px-1 text-xs text-slate-500">{shown.length} of {expenses.length} expenses · {fmt(shown.reduce((s, e) => s + e.amount, 0), cur)}</p>}
             {Object.entries(grouped).map(([d, list]) => (
               <div key={d} className="rise">
                 <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{dateLabel(d)}</p>
@@ -257,12 +284,17 @@ export default function GroupPage() {
                 </div>
               </div>
             ))}
-            {settlements.length > 0 && <p className="px-1 pt-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Payments</p>}
-            {settlements.map((s) => (
+            {!filtering && settlements.length > 0 && <p className="px-1 pt-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Payments</p>}
+            {!filtering && settlements.map((s) => (
               <div key={s.id} className="card flex items-center gap-3 !py-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-xl">💸</span>
-                <div className="flex-1 text-sm"><b>{names[s.from_user]}</b> paid <b>{names[s.to_user]}</b><div className="text-xs text-slate-500">{dateLabel(s.settled_on)}</div></div>
-                <b className="text-emerald-600">{fmt(s.amount, cur)}</b>
+                <div className="flex-1 text-sm"><b>{names[s.from_user]}</b> paid <b>{names[s.to_user]}</b><div className="text-xs text-slate-500">{dateLabel(s.settled_on)}{s.confirmed === false && ' · waiting for confirmation'}</div>
+                  {s.confirmed === false && s.to_user === me && <button className="no-print btn mt-1 !px-4 !py-1 text-xs" onClick={() => confirmPayment(s)}>I got it</button>}
+                </div>
+                <div className="text-right">
+                  <b className="text-emerald-600">{fmt(s.amount, cur)}</b>
+                  {(s.created_by === me || s.to_user === me || isAdmin) && <button className="no-print block w-full text-right text-xs font-medium text-rose-500" onClick={() => undoPayment(s)}>{s.confirmed === false && s.to_user === me ? 'Reject' : 'Undo'}</button>}
+                </div>
               </div>
             ))}
             {!expenses.length && !settlements.length && (
@@ -286,8 +318,9 @@ export default function GroupPage() {
               ))}
             </div>
             <p className="px-1 pt-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Suggested payments</p>
+            {settlements.some((s) => s.confirmed === false) && <p className="px-1 text-xs text-slate-500">Payments waiting for confirmation are not counted yet. Don't record them again.</p>}
             {plan.map((p, i) => (
-              <div key={i} className="card rise flex items-center gap-3">
+              <div key={i} className="card rise flex flex-wrap items-center gap-3">
                 <div className="flex -space-x-2">
                   <Avatar name={members.find((m) => m.user_id === p.from)?.profiles.name ?? '?'} size={36} ring />
                   <Avatar name={members.find((m) => m.user_id === p.to)?.profiles.name ?? '?'} size={36} ring />
@@ -301,13 +334,25 @@ export default function GroupPage() {
                     <a className="btn-ghost !px-3 !py-1.5 text-sm" href={upiLink(members.find((m) => m.user_id === p.to)!.profiles.upi_id!, nameOf(p.to), p.amount, `SplitIt ${group.name}`)}>Pay UPI</a>
                   )}
                   {p.to === me && <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={() => remind(p.from, p.amount)}>Remind</button>}
-                  <button className="btn !px-4 !py-1.5 text-sm" onClick={() => settle(p.from, p.to, p.amount)}>Settle</button>
+                  <button className="btn !px-4 !py-1.5 text-sm" onClick={() => setPaying(paying?.key === p.from + p.to ? null : { key: p.from + p.to, amount: p.amount.toFixed(2) })}>Settle</button>
                 </div>
+                {paying?.key === p.from + p.to && (
+                  <form className="w-full space-y-2" onSubmit={(e) => { e.preventDefault(); const v = Math.round(parseFloat(paying.amount) * 100) / 100; if (v > 0) settle(p.from, p.to, v) }}>
+                    <label className="block text-xs text-slate-500">How much did {names[p.from] === 'You' ? 'you' : names[p.from]} pay {names[p.to] === 'You' ? 'you' : names[p.to]}?
+                      <input className="input mt-1" type="number" step="0.01" min="0.01" inputMode="decimal" required value={paying.amount} onChange={(e) => setPaying({ ...paying, amount: e.target.value })} />
+                    </label>
+                    {parseFloat(paying.amount) < p.amount && <p className="text-xs text-slate-500">{fmt(p.amount - (parseFloat(paying.amount) || 0), cur)} will still be left.</p>}
+                    {parseFloat(paying.amount) > p.amount && <p className="text-xs text-rose-500">That is {fmt(parseFloat(paying.amount) - p.amount, cur)} more than is owed.</p>}
+                    <button className="btn w-full" disabled={saving}>{saving ? 'Saving…' : 'Record payment'}</button>
+                  </form>
+                )}
               </div>
             ))}
             {!plan.length && <div className="card py-10 text-center"><div className="text-4xl">🎉</div><p className="mt-2 font-semibold">Everyone is settled up</p></div>}
           </>
         )}
+
+        {tab === 'insights' && expenses.length > 0 && <button className="btn-ghost w-full" onClick={() => shareStatement({ group: group.name, cur, expenses, settlements, names: Object.fromEntries(members.map((m) => [m.user_id, m.profiles.name])), plan })}>Share monthly statement</button>}
 
         {tab === 'insights' && <Insights expenses={expenses} names={names} cur={cur} group={group} isAdmin={!!isAdmin} reload={load} />}
 
@@ -346,6 +391,7 @@ export default function GroupPage() {
                 </div>
               ))}
             </div>
+            {isAdmin && members.length > 1 && <DefaultSplit group={group} members={members} names={names} reload={load} />}
             <form onSubmit={addGhost} className="card flex gap-2 !p-2">
               <input className="input !bg-transparent !ring-0" placeholder="Add a friend by name (no login needed)" value={ghostName} onChange={(e) => setGhostName(e.target.value)} />
               <button className="btn !px-4">Add</button>

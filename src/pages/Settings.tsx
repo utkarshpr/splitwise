@@ -9,7 +9,7 @@ import { parseSplitwise } from '../lib/splitwiseCsv'
 import { distribute } from '../lib/money'
 import { Avatar, Ico, burst, toast } from '../components/ui'
 import PasswordInput from '../components/PasswordInput'
-import type { Group } from '../lib/types'
+import type { Expense, Group, Settlement } from '../lib/types'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -30,6 +30,7 @@ export default function Settings() {
   const [importGroup, setImportGroup] = useState('')
   const [busy, setBusy] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [email, setEmail] = useState('')
 
   useEffect(() => {
     supabase.from('profiles').select('upi_id').eq('id', session!.user.id).single().then(({ data }) => setUpi(data?.upi_id ?? ''))
@@ -49,6 +50,17 @@ export default function Settings() {
     setBusy('')
     if (error) return toast(error.message)
     setNewPassword(''); toast('Password changed')
+  }
+
+  // Guests have no email. Adding one keeps their groups and lets them sign in anywhere.
+  const upgrade = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy('upgrade')
+    const first = await supabase.auth.updateUser({ email })
+    const second = first.error ? first : await supabase.auth.updateUser({ password: newPassword })
+    setBusy('')
+    if (second.error) return toast(first.error ? second.error.message : 'Check your email to confirm, then set a password here')
+    setNewPassword(''); toast('Account saved')
   }
 
   const toggleLock = async () => {
@@ -75,6 +87,40 @@ export default function Settings() {
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), groups: out }, null, 2)], { type: 'application/json' }))
     a.download = `splitit-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click()
     setBusy(''); toast('Backup downloaded')
+  }
+
+  // Adds what is missing from a backup file. It never overwrites or removes anything.
+  const restoreBackup = async (file: File) => {
+    setBusy('restore')
+    try {
+      const data = JSON.parse(await file.text()) as { groups?: { group: Group; expenses: Expense[]; settlements: Settlement[] }[] }
+      if (!Array.isArray(data.groups)) throw new Error('That is not a SplitIt backup file')
+      const me = session!.user.id
+      let added = 0, failed = 0, skipped = 0
+      for (const g of data.groups) {
+        if (!groups.some((x) => x.id === g.group.id)) { skipped++; continue }
+        const [e, s] = await Promise.all([
+          supabase.from('splitit_expenses').select('id').eq('group_id', g.group.id),
+          supabase.from('settlements').select('id').eq('group_id', g.group.id),
+        ])
+        if (e.error ?? s.error) throw new Error((e.error ?? s.error)!.message)
+        const have = new Set([...(e.data ?? []), ...(s.data ?? [])].map((x) => x.id))
+        for (const { expense_splits, ...row } of g.expenses ?? []) {
+          if (have.has(row.id)) continue
+          const ins = await supabase.from('splitit_expenses').insert({ ...row, created_by: me })
+          if (ins.error) { failed++; continue }
+          const sp = await supabase.from('expense_splits').insert(expense_splits)
+          if (sp.error) { await supabase.from('splitit_expenses').delete().eq('id', row.id); failed++ } else added++
+        }
+        for (const row of g.settlements ?? []) {
+          if (have.has(row.id)) continue
+          const ins = await supabase.from('settlements').insert({ ...row, created_by: me })
+          if (ins.error) failed++; else added++
+        }
+      }
+      toast(`Restored ${added} item(s)${failed ? `, ${failed} failed` : ''}${skipped ? `, ${skipped} group(s) not found` : ''}`)
+    } catch (e) { toast(e instanceof Error ? e.message : 'Restore failed') }
+    setBusy('')
   }
 
   const importCsv = async (file: File) => {
@@ -134,6 +180,17 @@ export default function Settings() {
         </Section>
       )}
 
+      {!session!.user.email && (
+        <Section title="Save your account">
+          <p className="text-sm text-slate-500">You joined as a guest. Add an email and password so you don't lose your groups if you change phone or clear the browser.</p>
+          <form onSubmit={upgrade} className="space-y-3">
+            <input className="input" type="email" placeholder="Email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <PasswordInput placeholder="Password (min 6)" autoComplete="new-password" minLength={6} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            <button className="btn w-full" disabled={busy === 'upgrade'}>{busy === 'upgrade' ? 'Saving…' : 'Save account'}</button>
+          </form>
+        </Section>
+      )}
+
       <Section title="Appearance">
         <SkinGrid />
         <ModeSwitch />
@@ -148,6 +205,7 @@ export default function Settings() {
 
       <Section title="Your data">
         <button className="btn-ghost w-full" disabled={busy === 'backup'} onClick={backup}><Ico n="download" size={18} /> Download full backup (JSON)</button>
+        <label className="btn-ghost w-full cursor-pointer">{busy === 'restore' ? 'Restoring…' : 'Restore from backup'}<input type="file" accept=".json,application/json" className="hidden" disabled={busy === 'restore'} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) restoreBackup(f) }} /></label>
         <div className="space-y-2 rounded-2xl bg-slate-50 p-3">
           <p className="text-sm font-semibold">Import from Splitwise</p>
           <p className="text-xs text-slate-500">Export your group as CSV from Splitwise (web → group → Export). Missing people are added as name-only friends.</p>
@@ -156,7 +214,10 @@ export default function Settings() {
         </div>
       </Section>
 
-      <button className="btn-ghost w-full !text-rose-500 !shadow-[inset_0_0_0_1px_var(--error)]" onClick={async () => { await supabase.auth.signOut(); nav('/login') }}>Sign out</button>
+      <button className="btn-ghost w-full !text-rose-500 !shadow-[inset_0_0_0_1px_var(--error)]" onClick={async () => {
+        if (!session!.user.email && !confirm('You are a guest. After signing out you cannot get back into this account. Sign out?')) return
+        await supabase.auth.signOut(); nav('/login')
+      }}>Sign out</button>
     </div>
   )
 }

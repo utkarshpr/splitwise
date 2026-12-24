@@ -16,6 +16,13 @@ export default function Login() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const forgot = async () => {
+    if (!email) return setErr('Type your email above first')
+    setErr('')
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset` })
+    setErr(error ? error.message : 'If that email has an account, a reset link is on its way.')
+  }
+
   if (session) return <Navigate to={from} replace />
 
   const submit = async (e: React.FormEvent) => {
@@ -42,6 +49,7 @@ export default function Login() {
         {mode === 'up' && <input className="input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} required />}
         <input className="input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <PasswordInput placeholder="Password (min 6)" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+        {mode === 'in' && <button type="button" className="accent block w-full text-right text-sm" onClick={forgot}>Forgot password?</button>}
         {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
         <button className="btn w-full" disabled={busy}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
         <button type="button" className="w-full pt-1 text-sm text-slate-500" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>

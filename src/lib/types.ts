@@ -1,5 +1,5 @@
 export type Profile = { id: string; name: string; upi_id?: string | null; is_ghost?: boolean }
-export type Group = { id: string; name: string; currency: string; created_by: string; invite_code: string; budget_monthly: number | null }
+export type Group = { id: string; name: string; currency: string; created_by: string; invite_code: string; budget_monthly: number | null; default_split?: Record<string, number> | null }
 export type Member = { group_id: string; user_id: string; role: 'admin' | 'member'; profiles: Profile }
 export type Split = { expense_id: string; user_id: string; amount: number }
 export type Item = { name: string; price: number; who: string[] }
@@ -14,6 +14,7 @@ export type Expense = {
 export type Settlement = {
   id: string; group_id: string; from_user: string; to_user: string
   amount: number; note: string | null; settled_on: string; created_by: string
+  confirmed?: boolean // false = waiting for the receiver; absent before features.sql
 }
 export type Activity = { id: string; group_id: string; actor: string | null; action: string; summary: string; meta: Record<string, unknown> | null; created_at: string }
 export type Comment = { id: string; expense_id: string; user_id: string; body: string; created_at: string }

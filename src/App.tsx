@@ -8,6 +8,7 @@ import { flushQueue } from './lib/queue'
 import { SettleHost } from './components/SettleMoment'
 import Login from './pages/Login'
 import Join from './pages/Join'
+import Reset from './pages/Reset'
 import Groups from './pages/Groups'
 import GroupPage from './pages/GroupPage'
 import AddExpense from './pages/AddExpense'
@@ -81,6 +82,7 @@ export default function App() {
           className="relative min-h-screen bg-[var(--app-bg)] shadow-[-12px_0_32px_rgba(0,0,0,.06)]">
         <Routes location={location}>
           <Route path="/login" element={<Page><Login /></Page>} />
+          <Route path="/reset" element={<Page><Reset /></Page>} />
           <Route path="/join/:code" element={<Page><Join /></Page>} />
           <Route path="/" element={<RequireAuth><Page><Groups /></Page></RequireAuth>} />
           <Route path="/g/:id" element={<RequireAuth><Page><GroupPage /></Page></RequireAuth>} />
