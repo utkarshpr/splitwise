@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Logo } from '../components/ui'
 import { siteUrl } from '../lib/site'
+import Redirect from '../components/Redirect'
 import PasswordInput from '../components/PasswordInput'
 
 export default function Login() {
@@ -24,7 +25,7 @@ export default function Login() {
     setErr(error ? error.message : 'If that email has an account, a reset link is on its way.')
   }
 
-  if (session) return <Navigate to={from} replace />
+  if (session) return <Redirect to={from} replace />
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()

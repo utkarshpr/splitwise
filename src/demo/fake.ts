@@ -113,4 +113,4 @@ export const supabase: any = {
   storage: { from: () => ({ upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: '#' } }) }) },
 }
 
-;{ const w = window as unknown as { rs: number }; w.rs = 0; const o = history.replaceState.bind(history); history.replaceState = (...a) => { w.rs++; o(...a) } }
+;{ const w = window as unknown as { rs: number }; w.rs = 0; const o = history.replaceState.bind(history); history.replaceState = (...a) => { w.rs++; const l = (w as unknown as { log: string[] }).log ||= []; l.push(Math.round(performance.now()) + " " + String(a[2]) + " divs=" + document.querySelectorAll(".overflow-x-clip > div").length); o(...a) } }

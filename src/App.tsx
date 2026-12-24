@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { CelebrateHost, ToastHost } from './components/ui'
 import { useAuth } from './lib/auth'
@@ -15,6 +15,7 @@ import Groups from './pages/Groups'
 import GroupPage from './pages/GroupPage'
 import AddExpense from './pages/AddExpense'
 import Settings from './pages/Settings'
+import Redirect from './components/Redirect'
 import LockScreen from './components/LockScreen'
 import { lockEnabled } from './lib/lock'
 
@@ -22,7 +23,7 @@ function RequireAuth({ children }: { children: ReactElement }) {
   const { session, loading } = useAuth()
   const loc = useLocation()
   if (loading) return <div className="p-8 text-center text-slate-500">Loading…</div>
-  if (!session) return <Navigate to="/login" state={{ from: loc.pathname }} replace />
+  if (!session) return <Redirect to="/login" state={{ from: loc.pathname }} replace />
   return children
 }
 
@@ -93,7 +94,7 @@ export default function App() {
           <Route path="/g/:id/add" element={<RequireAuth><Page><AddExpense /></Page></RequireAuth>} />
           <Route path="/settings" element={<RequireAuth><Page><Settings /></Page></RequireAuth>} />
           <Route path="/g/:id/edit/:eid" element={<RequireAuth><Page><AddExpense /></Page></RequireAuth>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Redirect to="/" replace />} />
         </Routes>
         </motion.div>
       </AnimatePresence>
