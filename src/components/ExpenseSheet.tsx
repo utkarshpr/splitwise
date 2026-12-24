@@ -57,7 +57,8 @@ export default function ExpenseSheet({ expense, names, cur, me, isAdmin, onClose
 
   const del = async () => {
     if (!confirm('Delete this expense?')) return
-    await supabase.from('splitit_expenses').delete().eq('id', eid)
+    const { data, error } = await supabase.from('splitit_expenses').delete().eq('id', eid).select('id')
+    if (error || !data?.length) return toast(error ? `Not deleted: ${error.message}` : 'Not deleted: only the creator or an admin can delete this')
     onClose(); onChanged()
   }
 

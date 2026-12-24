@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { convert, distribute, fmt } from '../lib/money'
-import { saveExpense } from '../lib/queue'
+import { saveExpense, writeExpense } from '../lib/queue'
+import { localDate } from '../lib/date'
 import { parseQuick, parseReceiptItems } from '../lib/nl'
 import { CATEGORIES, type Expense, type Item, type Member } from '../lib/types'
 import { AnimatedNumber, Avatar, CAT, Ico, burst, spring, toast } from '../components/ui'
@@ -33,7 +34,7 @@ export default function AddExpense() {
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState('INR')
   const [category, setCategory] = useState('general')
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(localDate())
   const [paidBy, setPaidBy] = useState(me)
   const [mode, setMode] = useState<Mode>('equal')
   const [sel, setSel] = useState<Record<string, boolean>>({})
@@ -187,19 +188,11 @@ export default function AddExpense() {
       const itemsJson: Item[] | null = mode === 'items' ? items.map((i) => ({ name: i.name, price: parseFloat(i.price), who: i.who.filter((u) => sel[u]) })) : null
 
       if (editing) {
-        const { error } = await supabase.from('splitit_expenses').update({
+        await writeExpense(eid!, {
           description: desc.trim(), amount: finalTotal, paid_by: paidBy, category, expense_date: date, notes: notes || null,
           items: itemsJson, updated_at: new Date().toISOString(), updated_by: me,
           ...(fx ? { original_amount: total, original_currency: currency, fx_rate: fx.rate } : {}),
-        }).eq('id', eid)
-        if (error) throw error
-        const old = await supabase.from('expense_splits').select('*').eq('expense_id', eid)
-        await supabase.from('expense_splits').delete().eq('expense_id', eid)
-        const ins = await supabase.from('expense_splits').insert(splits.map((s) => ({ ...s, expense_id: eid })))
-        if (ins.error) {
-          if (old.data?.length) await supabase.from('expense_splits').insert(old.data)
-          throw ins.error
-        }
+        }, splits)
         toast('Expense updated ✏️')
         nav(`/g/${id}`, { replace: true })
         return

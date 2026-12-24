@@ -9,6 +9,8 @@ import { parseSplitwise } from '../lib/splitwiseCsv'
 import { distribute } from '../lib/money'
 import { Avatar, Ico, burst, toast } from '../components/ui'
 import PasswordInput from '../components/PasswordInput'
+import { insertExpense, type NewExpense } from '../lib/queue'
+import { localDate } from '../lib/date'
 import type { Expense, Group, Settlement } from '../lib/types'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -85,7 +87,7 @@ export default function Settings() {
     }
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), groups: out }, null, 2)], { type: 'application/json' }))
-    a.download = `splitit-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click()
+    a.download = `splitit-backup-${localDate()}.json`; a.click()
     setBusy(''); toast('Backup downloaded')
   }
 
@@ -140,18 +142,17 @@ export default function Settings() {
       const id = (p: string) => byName[p.toLowerCase()]
       let n = 0
       for (const ex of expenses) {
-        const { data, error } = await supabase.from('splitit_expenses').insert({
+        const row = {
           group_id: importGroup, description: ex.description, amount: ex.amount, paid_by: id(ex.payer),
           category: ['food', 'groceries', 'rent', 'travel', 'fuel', 'shopping', 'entertainment', 'bills', 'health'].includes(ex.category) ? ex.category : 'general',
-          expense_date: ex.date || undefined,
-        }).select('id').single()
-        if (error) throw error
+          expense_date: ex.date || localDate(),
+        }
         const split = distribute(ex.amount, Object.fromEntries(Object.entries(ex.shares).map(([p, v]) => [id(p), v])))
-        await supabase.from('expense_splits').insert(Object.entries(split).map(([user_id, amount]) => ({ expense_id: data.id, user_id, amount })))
+        await insertExpense({ ...row, splits: Object.entries(split).map(([user_id, amount]) => ({ user_id, amount })) } as NewExpense)
         n++
       }
       for (const p of payments) {
-        await supabase.from('settlements').insert({ group_id: importGroup, from_user: id(p.from), to_user: id(p.to), amount: p.amount, settled_on: p.date || undefined })
+        await supabase.from('settlements').insert({ group_id: importGroup, from_user: id(p.from), to_user: id(p.to), amount: p.amount, settled_on: p.date || localDate() })
       }
       burst(); toast(`Imported ${n} expenses, ${payments.length} payments`)
     } catch (e) { toast(e instanceof Error ? e.message : 'Import failed') }

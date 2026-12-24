@@ -65,9 +65,18 @@ export default function Groups() {
     return out
   }, [pays, sets, me])
   const nets = Object.fromEntries(Object.entries(sides).map(([g, x]) => [g, x.get - x.give]))
-  const owed = Object.values(sides).reduce((a, x) => a + x.get, 0)
-  const owe = Object.values(sides).reduce((a, x) => a + x.give, 0)
-  const overall = owed - owe
+  // Different currencies are never added together: one total for each.
+  const totals: Record<string, { get: number; give: number }> = {}
+  for (const g of groups) {
+    const t = (totals[g.currency] ??= { get: 0, give: 0 })
+    t.get += sides[g.id]?.get ?? 0
+    t.give += sides[g.id]?.give ?? 0
+  }
+  const used = Object.entries(totals).filter(([, t]) => t.get + t.give > 0.005)
+  const [mainCur, main] = used[0] ?? ['INR', { get: 0, give: 0 }]
+  const overall = main.get - main.give
+  const others = used.slice(1)
+  const signed = (v: number, c: string) => (Math.abs(v) < 0.005 ? fmt(0, c) : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v), c)}`)
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -95,16 +104,19 @@ export default function Groups() {
       <section className="rise mb-6 px-1" style={{ animationDelay: '.04s' }}>
         <p className="text-[15px] text-slate-500">Overall balance</p>
         <p className="text-[44px] font-bold leading-[1.1] tracking-[-0.02em]">
-          {Math.abs(overall) < 0.005 ? 'All settled up' : <><span className="text-[32px]">{overall > 0 ? '+' : '−'}</span><AnimatedNumber value={Math.abs(overall)} format={(n) => fmt(n)} /></>}
+          {Math.abs(overall) < 0.005 && !others.length ? 'All settled up' : <><span className="text-[32px]">{overall > 0 ? '+' : '−'}</span><AnimatedNumber value={Math.abs(overall)} format={(n) => fmt(n, mainCur)} /></>}
         </p>
+        {others.map(([c, t]) => <p key={c} className="text-2xl font-bold">{signed(t.get - t.give, c)}</p>)}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="card !p-3">
             <p className="text-[13px] text-slate-500">You are owed</p>
-            <p className="mt-0.5 text-xl font-semibold text-emerald-600">{fmt(owed)}</p>
+            <p className="mt-0.5 text-xl font-semibold text-emerald-600">{fmt(main.get, mainCur)}</p>
+            {others.map(([c, t]) => <p key={c} className="font-semibold text-emerald-600">{fmt(t.get, c)}</p>)}
           </div>
           <div className="card !p-3">
             <p className="text-[13px] text-slate-500">You owe</p>
-            <p className="mt-0.5 text-xl font-semibold text-rose-500">{fmt(owe)}</p>
+            <p className="mt-0.5 text-xl font-semibold text-rose-500">{fmt(main.give, mainCur)}</p>
+            {others.map(([c, t]) => <p key={c} className="font-semibold text-rose-500">{fmt(t.give, c)}</p>)}
           </div>
         </div>
       </section>
@@ -135,11 +147,11 @@ export default function Groups() {
                   {Math.abs(n) < 0.005 ? <span className="text-sm font-semibold text-slate-400">settled</span> : (
                     <>
                       <div className={`text-[12px] ${n > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>{n > 0 ? 'you get' : 'you owe'}</div>
-                      <div className={`font-extrabold ${n > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>{fmt(Math.abs(n))}</div>
+                      <div className={`font-extrabold ${n > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>{fmt(Math.abs(n), g.currency)}</div>
                     </>
                   )}
                 </div>
-                {sides[g.id] && sides[g.id].get + sides[g.id].give > 0 && <BalanceBar {...sides[g.id]} delay={0.25 + i * 0.06} />}
+                {sides[g.id] && sides[g.id].get + sides[g.id].give > 0 && <BalanceBar {...sides[g.id]} cur={g.currency} delay={0.25 + i * 0.06} />}
               </Link>
             </motion.div>
           )
@@ -157,16 +169,16 @@ export default function Groups() {
 }
 
 /** How much is owed each way in a group: green is owed to you, red is what you owe. */
-function BalanceBar({ get, give, delay }: { get: number; give: number; delay: number }) {
+function BalanceBar({ get, give, cur, delay }: { get: number; give: number; cur: string; delay: number }) {
   const part = (v: number, color: string) => v > 0 && (
     <motion.span className={`h-full rounded-full ${color}`} initial={{ width: 0 }} animate={{ width: `${(v / (get + give)) * 100}%` }} transition={{ ...spring, delay }} />
   )
   return (
-    <div className="w-full" role="img" aria-label={`Owed to you ${fmt(get)}, you owe ${fmt(give)}`}>
+    <div className="w-full" role="img" aria-label={`Owed to you ${fmt(get, cur)}, you owe ${fmt(give, cur)}`}>
       <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100">{part(get, 'bg-current text-emerald-600')}{part(give, 'bg-current text-rose-500')}</div>
       <div className="mt-1.5 flex justify-between text-[12px] font-medium">
-        <span className="text-emerald-600">{get > 0 && `Owed to you ${fmt(get)}`}</span>
-        <span className="text-rose-500">{give > 0 && `You owe ${fmt(give)}`}</span>
+        <span className="text-emerald-600">{get > 0 && `Owed to you ${fmt(get, cur)}`}</span>
+        <span className="text-rose-500">{give > 0 && `You owe ${fmt(give, cur)}`}</span>
       </div>
     </div>
   )

@@ -3,7 +3,7 @@
 React + Vite + TypeScript + Tailwind + Motion, Supabase (Postgres/Auth/Realtime/Storage), Vercel Hobby.
 
 ## Setup
-1. Supabase → SQL Editor → run `supabase/schema.sql`, **then** `supabase/v2.sql` (both are safe to re-run), then `supabase/join_picker.sql` and `supabase/features.sql`.
+1. Supabase → SQL Editor → run `supabase/schema.sql`, **then** `supabase/v2.sql` (both are safe to re-run), then `supabase/join_picker.sql` `supabase/features.sql` and `supabase/safe_save.sql`.
 2. Authentication → Sign In / Providers: enable **Allow new users to sign up**, **Anonymous sign-ins**, and turn off **Confirm email**.
    For password reset emails, add `https://<your-site>/reset` under Authentication → URL Configuration → Redirect URLs.
 3. `cp .env.example .env` and fill `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (Project Settings → API).

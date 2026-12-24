@@ -12,6 +12,7 @@ import Deleted from '../components/Deleted'
 import FilterBar, { matches, NO_FILTER, type Filter } from '../components/FilterBar'
 import DefaultSplit from '../components/DefaultSplit'
 import { shareStatement } from '../lib/statement'
+import { localDate } from '../lib/date'
 import { settleMoment } from '../components/SettleMoment'
 import { animate, motion, useDragControls, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import { AnimatedNumber, Avatar, CatIcon, Ico, LoadError, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
@@ -112,7 +113,7 @@ export default function GroupPage() {
 
   const settle = async (from: string, to: string, amount: number) => {
     setSaving(true)
-    const { data, error } = await supabase.from('settlements').insert({ group_id: id, from_user: from, to_user: to, amount }).select('*').single()
+    const { data, error } = await supabase.from('settlements').insert({ group_id: id, from_user: from, to_user: to, amount, settled_on: localDate() }).select('*').single()
     setSaving(false)
     if (error) return toast(error.message)
     if (data?.confirmed === false) { setPaying(null); toast(`Waiting for ${nameOf(to)} to confirm`); return load() }
@@ -156,9 +157,22 @@ export default function GroupPage() {
     if (error) toast(error.message); else { toast('Merged ✅'); load() }
   }
 
+  // Someone who still owes, is owed, or has a payment waiting cannot leave the list.
+  const removeMember = async (uid: string) => {
+    const who = uid === me ? 'You' : nameOf(uid)
+    if (Math.abs(net[uid] ?? 0) > 0.005) return toast(`${who} can't be removed until the balance is settled`)
+    if (settlements.some((s) => s.confirmed === false && (s.from_user === uid || s.to_user === uid))) return toast('A payment is still waiting for confirmation')
+    if (!confirm(uid === me ? 'Leave this group?' : `Remove ${who}?`)) return
+    const { data, error } = await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', uid).select('user_id')
+    if (error || !data?.length) return toast(error?.message ?? 'Could not remove')
+    if (uid === me) nav('/'); else load()
+  }
+
   const delExpense = async (eid: string) => {
     if (!confirm('Delete this expense?')) return
-    await supabase.from('splitit_expenses').delete().eq('id', eid); load()
+    const { data, error } = await supabase.from('splitit_expenses').delete().eq('id', eid).select('id')
+    if (error || !data?.length) toast(error ? `Not deleted: ${error.message}` : 'Not deleted: only the creator or an admin can delete this')
+    load()
   }
 
   const viewReceipt = async (path: string) => {
@@ -384,9 +398,7 @@ export default function GroupPage() {
                     <button className="text-sm font-medium text-indigo-600" onClick={() => setRole(m.user_id, m.role === 'admin' ? 'member' : 'admin')}>{m.role === 'admin' ? 'Demote' : 'Make admin'}</button>
                   )}
                   {isAdmin && m.user_id !== me && (
-                    <button className="text-sm font-medium text-rose-500" onClick={async () => {
-                      if (confirm(`Remove ${m.profiles.name}?`)) { await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', m.user_id); load() }
-                    }}>Remove</button>
+                    <button className="text-sm font-medium text-rose-500" onClick={() => removeMember(m.user_id)}>Remove</button>
                   )}
                 </div>
               ))}
@@ -401,9 +413,7 @@ export default function GroupPage() {
                 if (confirm('Delete this group and all its expenses forever?')) { await supabase.from('groups').delete().eq('id', id); nav('/') }
               }}>Delete group</button>
             ) : (
-              <button className="btn-ghost w-full" onClick={async () => {
-                if (confirm('Leave this group?')) { await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', me); nav('/') }
-              }}>Leave group</button>
+              <button className="btn-ghost w-full" onClick={() => removeMember(me)}>Leave group</button>
             )}
           </>
         )}
@@ -451,7 +461,7 @@ function BudgetRing({ pct }: { pct: number }) {
 function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: Expense[]; names: Record<string, string>; cur: string; group: Group; isAdmin: boolean; reload: () => void }) {
   const [recap, setRecap] = useState(false)
   const now = new Date()
-  const monthKey = now.toISOString().slice(0, 7)
+  const monthKey = localDate(now).slice(0, 7)
   const monthSpend = expenses.filter((e) => e.expense_date.startsWith(monthKey)).reduce((s, e) => s + e.amount, 0)
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   const forecast = (monthSpend / Math.max(now.getDate(), 1)) * dim
@@ -505,7 +515,16 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
     return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [expenses])
   const total = expenses.reduce((s, e) => s + e.amount, 0)
-  if (!expenses.length) return <div className="card py-12 text-center"><div className="text-4xl">📊</div><p className="mt-2 font-semibold">Nothing to show yet</p><p className="text-sm text-slate-500">Add expenses to see insights.</p></div>
+  if (!expenses.length) return (
+    <div className="card py-12 text-center">
+      <div className="text-4xl">📊</div><p className="mt-2 font-semibold">Nothing to show yet</p><p className="text-sm text-slate-500">Add expenses to see insights.</p>
+      {isAdmin && (
+        <label className="mt-4 block text-sm text-slate-500">Group currency (fixed after the first expense)
+          <select className="input mx-auto mt-1 !w-28 !py-2" value={group.currency} onChange={(e) => setCurrency(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select>
+        </label>
+      )}
+    </div>
+  )
   return (
     <>
       {expenses.length > 0 && <button className="btn w-full" onClick={() => setRecap(true)}>▶ Play monthly recap</button>}
@@ -532,7 +551,7 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
           <div className="mt-3 flex gap-2">
             <input className="input !py-2" type="number" inputMode="decimal" placeholder="Monthly budget" value={budgetInput} onChange={(e) => setBudgetInput(e.target.value)} />
             <button className="btn !px-4 !py-2 text-sm" onClick={saveBudget}>Save</button>
-            <select className="input !w-24 !py-2" value={group.currency} onChange={(e) => setCurrency(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select>
+            <select aria-label="Group currency" disabled title="Fixed once the group has expenses" className="input !w-24 !py-2 opacity-60" value={group.currency} onChange={(e) => setCurrency(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select>
           </div>
         )}
       </div>
