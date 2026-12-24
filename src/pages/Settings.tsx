@@ -8,6 +8,7 @@ import { enableNotifications, notifSupported } from '../lib/push'
 import { parseSplitwise } from '../lib/splitwiseCsv'
 import { distribute } from '../lib/money'
 import { Avatar, Ico, burst, toast } from '../components/ui'
+import PasswordInput from '../components/PasswordInput'
 import type { Group } from '../lib/types'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -28,6 +29,7 @@ export default function Settings() {
   const [groups, setGroups] = useState<Group[]>([])
   const [importGroup, setImportGroup] = useState('')
   const [busy, setBusy] = useState('')
+  const [newPassword, setNewPassword] = useState('')
 
   useEffect(() => {
     supabase.from('profiles').select('upi_id').eq('id', session!.user.id).single().then(({ data }) => setUpi(data?.upi_id ?? ''))
@@ -38,6 +40,15 @@ export default function Settings() {
   const saveProfile = async () => {
     const { error } = await supabase.from('profiles').update({ name: name.trim() || 'Friend', upi_id: upi.trim() || null }).eq('id', session!.user.id)
     if (error) toast(error.message); else { toast('Profile saved'); refreshProfile() }
+  }
+
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy('password')
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    setBusy('')
+    if (error) return toast(error.message)
+    setNewPassword(''); toast('Password changed')
   }
 
   const toggleLock = async () => {
@@ -113,6 +124,15 @@ export default function Settings() {
         <input className="input" value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="Your UPI ID (e.g. name@okhdfc) — friends can pay you" />
         <button className="btn w-full" onClick={saveProfile}>Save profile</button>
       </Section>
+
+      {session!.user.email && (
+        <Section title="Change password">
+          <form onSubmit={changePassword} className="space-y-3">
+            <PasswordInput placeholder="New password (min 6)" autoComplete="new-password" minLength={6} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            <button className="btn w-full" disabled={busy === 'password'}>{busy === 'password' ? 'Saving…' : 'Change password'}</button>
+          </form>
+        </Section>
+      )}
 
       <Section title="Appearance">
         <SkinGrid />

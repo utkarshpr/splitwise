@@ -104,7 +104,7 @@ export const supabase: any = {
   auth: {
     getSession: async () => ({ data: { session } }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-    signOut: async () => ({}), signInWithPassword: async () => ({ data: {}, error: null }),
+    signOut: async () => ({}), updateUser: async () => ({ data: {}, error: null }), signInWithPassword: async () => ({ data: {}, error: null }),
     signUp: async () => ({ data: { session }, error: null }), signInAnonymously: async () => ({ data: { user: session.user }, error: null }),
   },
   storage: { from: () => ({ upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: '#' } }) }) },

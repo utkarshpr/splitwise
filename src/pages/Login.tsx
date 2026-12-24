@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Logo } from '../components/ui'
+import PasswordInput from '../components/PasswordInput'
 
 export default function Login() {
   const { session } = useAuth()
@@ -40,7 +41,7 @@ export default function Login() {
         <h2 className="text-lg font-bold">{mode === 'in' ? 'Welcome back' : 'Create your account'}</h2>
         {mode === 'up' && <input className="input" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} required />}
         <input className="input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input className="input" type="password" placeholder="Password (min 6)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <PasswordInput placeholder="Password (min 6)" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
         {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
         <button className="btn w-full" disabled={busy}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
         <button type="button" className="w-full pt-1 text-sm text-slate-500" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
