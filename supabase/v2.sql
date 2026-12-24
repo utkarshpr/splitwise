@@ -16,17 +16,17 @@ create trigger on_auth_user_deleted after delete on auth.users
 alter table groups add column if not exists budget_monthly numeric(12,2);
 
 -- ───────── Expenses: items, original currency, edit tracking ─────────
-alter table expenses add column if not exists items jsonb;
-alter table expenses add column if not exists original_amount numeric(12,2);
-alter table expenses add column if not exists original_currency text;
-alter table expenses add column if not exists fx_rate numeric(14,6);
-alter table expenses add column if not exists updated_at timestamptz;
-alter table expenses add column if not exists updated_by uuid;
+alter table splitit_expenses add column if not exists items jsonb;
+alter table splitit_expenses add column if not exists original_amount numeric(12,2);
+alter table splitit_expenses add column if not exists original_currency text;
+alter table splitit_expenses add column if not exists fx_rate numeric(14,6);
+alter table splitit_expenses add column if not exists updated_at timestamptz;
+alter table splitit_expenses add column if not exists updated_by uuid;
 
 -- Only the creator or an admin may change/remove splits of an expense.
 create or replace function can_edit_expense(eid uuid) returns boolean
 language sql security definer stable set search_path = public as $$
-  select exists (select 1 from expenses e where e.id = eid
+  select exists (select 1 from splitit_expenses e where e.id = eid
     and (e.created_by = auth.uid() or is_admin(e.group_id)))
 $$;
 drop policy if exists splits_all on expense_splits;
@@ -54,7 +54,7 @@ alter table activity enable row level security;
 drop policy if exists activity_select on activity;
 create policy activity_select on activity for select using (is_member(group_id));
 
-create or replace function log_expense() returns trigger
+create or replace function splitit_log_expense() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
@@ -76,9 +76,9 @@ begin
   end if;
   return new;
 end $$;
-drop trigger if exists trg_log_expense on expenses;
-create trigger trg_log_expense after insert or update or delete on expenses
-  for each row execute function log_expense();
+drop trigger if exists trg_log_expense on splitit_expenses;
+create trigger trg_log_expense after insert or update or delete on splitit_expenses
+  for each row execute function splitit_log_expense();
 
 create or replace function log_settlement() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -107,7 +107,7 @@ create or replace function log_comment() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare gid uuid; d text;
 begin
-  select group_id, description into gid, d from expenses where id = new.expense_id;
+  select group_id, description into gid, d from splitit_expenses where id = new.expense_id;
   if gid is not null then
     insert into activity (group_id, actor, action, summary, meta)
     values (gid, auth.uid(), 'commented', d, jsonb_build_object('body', left(new.body, 120)));
@@ -120,7 +120,7 @@ create trigger trg_log_comment after insert on comments
 
 -- ───────── Reactions ─────────
 create table if not exists reactions (
-  expense_id uuid not null references expenses(id) on delete cascade,
+  expense_id uuid not null references splitit_expenses(id) on delete cascade,
   user_id uuid not null default auth.uid() references profiles(id) on delete cascade,
   emoji text not null,
   primary key (expense_id, user_id, emoji)
@@ -156,21 +156,21 @@ begin
     raise exception 'not a name-only member of this group';
   end if;
   update expense_splits s set amount = s.amount + g.amount
-    from expense_splits g, expenses e
+    from expense_splits g, splitit_expenses e
     where g.user_id = ghost and s.user_id = me and s.expense_id = g.expense_id
       and e.id = g.expense_id and e.group_id = gid;
-  delete from expense_splits g using expenses e
+  delete from expense_splits g using splitit_expenses e
     where g.user_id = ghost and e.id = g.expense_id and e.group_id = gid
       and exists (select 1 from expense_splits s where s.expense_id = g.expense_id and s.user_id = me);
-  update expense_splits g set user_id = me from expenses e
+  update expense_splits g set user_id = me from splitit_expenses e
     where g.user_id = ghost and e.id = g.expense_id and e.group_id = gid;
-  update expenses set paid_by = me where group_id = gid and paid_by = ghost;
+  update splitit_expenses set paid_by = me where group_id = gid and paid_by = ghost;
   update settlements set from_user = me where group_id = gid and from_user = ghost;
   update settlements set to_user = me where group_id = gid and to_user = ghost;
   delete from group_members where group_id = gid and user_id = ghost;
   if not exists (select 1 from group_members where user_id = ghost) and
      not exists (select 1 from expense_splits where user_id = ghost) and
-     not exists (select 1 from expenses where paid_by = ghost or created_by = ghost) and
+     not exists (select 1 from splitit_expenses where paid_by = ghost or created_by = ghost) and
      not exists (select 1 from settlements where from_user = ghost or to_user = ghost or created_by = ghost) then
     delete from profiles where id = ghost;
   end if;

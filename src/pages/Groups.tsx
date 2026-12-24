@@ -4,7 +4,7 @@ import { motion } from 'motion/react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { fmt } from '../lib/money'
-import { AnimatedNumber, Avatar, Logo, NavBar, Skeleton, ThemeToggle, burst, spring } from '../components/ui'
+import { AnimatedNumber, Avatar, LoadError, Logo, NavBar, Skeleton, ThemeToggle, burst, spring } from '../components/ui'
 import type { Group } from '../lib/types'
 
 const GRADS = ['bg-[#0071e3]', 'bg-[#34c759]', 'bg-[#ff9f0a]', 'bg-[#af52de]', 'bg-[#ff375f]', 'bg-[#5ac8fa]']
@@ -21,13 +21,17 @@ export default function Groups() {
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [loadErr, setLoadErr] = useState('')
 
   const load = async () => {
     const [g, e, s] = await Promise.all([
       supabase.from('groups').select('*').order('created_at', { ascending: false }),
-      supabase.from('expenses').select('group_id, paid_by, amount, expense_splits(user_id, amount)'),
+      supabase.from('splitit_expenses').select('group_id, paid_by, amount, expense_splits(user_id, amount)'),
       supabase.from('settlements').select('group_id, from_user, to_user, amount'),
     ])
+    const failed = g.error ?? e.error ?? s.error
+    if (failed) return setLoadErr(failed.message)
+    setLoadErr('')
     setGroups(g.data ?? []); setPays((e.data ?? []) as Pay[]); setSets((s.data ?? []) as Set[]); setLoaded(true)
   }
   useEffect(() => {
@@ -60,6 +64,8 @@ export default function Groups() {
     if (error) return setErr(error.message)
     setName(''); burst('Group created'); load()
   }
+
+  if (loadErr) return <LoadError message={loadErr} retry={load} />
 
   const hour = new Date().getHours()
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'

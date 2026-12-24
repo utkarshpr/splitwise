@@ -13,10 +13,10 @@ export const queuedCount = () => read().length
 
 export async function insertExpense(e: NewExpense) {
   const { splits, ...row } = e
-  const { data, error } = await supabase.from('expenses').insert(row).select('id').single()
+  const { data, error } = await supabase.from('splitit_expenses').insert(row).select('id').single()
   if (error) throw error
   const { error: e2 } = await supabase.from('expense_splits').insert(splits.map((s) => ({ ...s, expense_id: data.id })))
-  if (e2) { await supabase.from('expenses').delete().eq('id', data.id); throw e2 }
+  if (e2) { await supabase.from('splitit_expenses').delete().eq('id', data.id); throw e2 }
 }
 
 /** Saves now if online, otherwise queues locally and syncs later. Returns true if queued. */

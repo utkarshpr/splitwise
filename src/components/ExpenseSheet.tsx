@@ -57,7 +57,7 @@ export default function ExpenseSheet({ expense, names, cur, me, isAdmin, onClose
 
   const del = async () => {
     if (!confirm('Delete this expense?')) return
-    await supabase.from('expenses').delete().eq('id', eid)
+    await supabase.from('splitit_expenses').delete().eq('id', eid)
     onClose(); onChanged()
   }
 

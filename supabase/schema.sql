@@ -27,7 +27,7 @@ create table if not exists group_members (
   primary key (group_id, user_id)
 );
 
-create table if not exists expenses (
+create table if not exists splitit_expenses (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references groups(id) on delete cascade,
   description text not null,
@@ -44,7 +44,7 @@ create table if not exists expenses (
 );
 
 create table if not exists expense_splits (
-  expense_id uuid not null references expenses(id) on delete cascade,
+  expense_id uuid not null references splitit_expenses(id) on delete cascade,
   user_id uuid not null references profiles(id),
   amount numeric(12,2) not null check (amount >= 0),
   primary key (expense_id, user_id)
@@ -64,14 +64,14 @@ create table if not exists settlements (
 
 create table if not exists comments (
   id uuid primary key default gen_random_uuid(),
-  expense_id uuid not null references expenses(id) on delete cascade,
+  expense_id uuid not null references splitit_expenses(id) on delete cascade,
   user_id uuid not null default auth.uid() references profiles(id),
   body text not null,
   created_at timestamptz not null default now()
 );
 
 create index if not exists idx_members_user on group_members(user_id);
-create index if not exists idx_expenses_group on expenses(group_id, expense_date desc);
+create index if not exists idx_splitit_expenses_group on splitit_expenses(group_id, expense_date desc);
 create index if not exists idx_settlements_group on settlements(group_id);
 
 -- ───────── Helper functions (security definer avoids RLS recursion) ─────────
@@ -94,7 +94,7 @@ $$;
 
 create or replace function expense_group(eid uuid) returns uuid
 language sql security definer stable set search_path = public as $$
-  select group_id from expenses where id = eid
+  select group_id from splitit_expenses where id = eid
 $$;
 
 -- ───────── Triggers ─────────
@@ -153,15 +153,15 @@ begin
 end $$;
 grant execute on function regenerate_invite(uuid) to authenticated;
 
--- Creates due copies of recurring expenses for a group. Called when a group is opened.
+-- Creates due copies of recurring splitit_expenses for a group. Called when a group is opened.
 create or replace function run_recurring(gid uuid) returns int
 language plpgsql security definer set search_path = public as $$
-declare r expenses; nid uuid; n int := 0;
+declare r splitit_expenses; nid uuid; n int := 0;
 begin
   if not is_member(gid) then raise exception 'not a member'; end if;
-  for r in select * from expenses where group_id = gid and recurring is not null and next_due <= current_date loop
+  for r in select * from splitit_expenses where group_id = gid and recurring is not null and next_due <= current_date loop
     while r.next_due <= current_date loop
-      insert into expenses (group_id, description, amount, paid_by, category, expense_date, notes, created_by)
+      insert into splitit_expenses (group_id, description, amount, paid_by, category, expense_date, notes, created_by)
       values (r.group_id, r.description, r.amount, r.paid_by, r.category, r.next_due, r.notes, r.created_by)
       returning id into nid;
       insert into expense_splits (expense_id, user_id, amount)
@@ -169,7 +169,7 @@ begin
       r.next_due := case r.recurring when 'weekly' then r.next_due + 7 else (r.next_due + interval '1 month')::date end;
       n := n + 1;
     end loop;
-    update expenses set next_due = r.next_due where id = r.id;
+    update splitit_expenses set next_due = r.next_due where id = r.id;
   end loop;
   return n;
 end $$;
@@ -179,7 +179,7 @@ grant execute on function run_recurring(uuid) to authenticated;
 alter table profiles enable row level security;
 alter table groups enable row level security;
 alter table group_members enable row level security;
-alter table expenses enable row level security;
+alter table splitit_expenses enable row level security;
 alter table expense_splits enable row level security;
 alter table settlements enable row level security;
 alter table comments enable row level security;
@@ -205,14 +205,14 @@ create policy members_update on group_members for update using (is_admin(group_i
 drop policy if exists members_delete on group_members;
 create policy members_delete on group_members for delete using (is_admin(group_id) or user_id = auth.uid());
 
-drop policy if exists expenses_select on expenses;
-create policy expenses_select on expenses for select using (is_member(group_id));
-drop policy if exists expenses_insert on expenses;
-create policy expenses_insert on expenses for insert with check (is_member(group_id) and created_by = auth.uid());
-drop policy if exists expenses_update on expenses;
-create policy expenses_update on expenses for update using (created_by = auth.uid() or is_admin(group_id));
-drop policy if exists expenses_delete on expenses;
-create policy expenses_delete on expenses for delete using (created_by = auth.uid() or is_admin(group_id));
+drop policy if exists expenses_select on splitit_expenses;
+create policy expenses_select on splitit_expenses for select using (is_member(group_id));
+drop policy if exists expenses_insert on splitit_expenses;
+create policy expenses_insert on splitit_expenses for insert with check (is_member(group_id) and created_by = auth.uid());
+drop policy if exists expenses_update on splitit_expenses;
+create policy expenses_update on splitit_expenses for update using (created_by = auth.uid() or is_admin(group_id));
+drop policy if exists expenses_delete on splitit_expenses;
+create policy expenses_delete on splitit_expenses for delete using (created_by = auth.uid() or is_admin(group_id));
 
 drop policy if exists splits_all on expense_splits;
 create policy splits_all on expense_splits for all
@@ -244,5 +244,5 @@ create policy receipts_write on storage.objects for insert to authenticated
 
 -- ───────── Realtime ─────────
 do $$ begin
-  alter publication supabase_realtime add table expenses, expense_splits, settlements, group_members, comments;
+  alter publication supabase_realtime add table splitit_expenses, expense_splits, settlements, group_members, comments;
 exception when others then null; end $$;

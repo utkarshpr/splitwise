@@ -152,3 +152,16 @@ export function NavBar({ title, left, right }: { title: string; left?: ReactNode
 }
 
 export const spring = { type: 'spring', stiffness: 300, damping: 26 } as const
+
+export function LoadError({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <div className="mx-auto max-w-lg px-4 pt-24 text-center">
+      <div className="card py-10">
+        <p className="font-semibold">Couldn’t load your data</p>
+        <p className="mt-2 break-words px-4 text-sm text-slate-500">{message}</p>
+        <button className="btn mt-4" onClick={retry}>Try again</button>
+        <a href="/" className="mt-3 block text-sm text-slate-500 underline">Home</a>
+      </div>
+    </div>
+  )
+}

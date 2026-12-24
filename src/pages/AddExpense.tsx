@@ -60,7 +60,7 @@ export default function AddExpense() {
       const all = Object.fromEntries(ms.map((x) => [x.user_id, true]))
 
       if (editing) {
-        const { data } = await supabase.from('expenses').select('*, expense_splits(*)').eq('id', eid).single()
+        const { data } = await supabase.from('splitit_expenses').select('*, expense_splits(*)').eq('id', eid).single()
         const e = data as Expense | null
         if (!e) return nav(`/g/${id}`, { replace: true })
         setDesc(e.description); setAmount(String(e.amount)); setCategory(e.category); setDate(e.expense_date)
@@ -178,7 +178,7 @@ export default function AddExpense() {
       const itemsJson: Item[] | null = mode === 'items' ? items.map((i) => ({ name: i.name, price: parseFloat(i.price), who: i.who.filter((u) => sel[u]) })) : null
 
       if (editing) {
-        const { error } = await supabase.from('expenses').update({
+        const { error } = await supabase.from('splitit_expenses').update({
           description: desc.trim(), amount: finalTotal, paid_by: paidBy, category, expense_date: date, notes: notes || null,
           items: itemsJson, updated_at: new Date().toISOString(), updated_by: me,
           ...(fx ? { original_amount: total, original_currency: currency, fx_rate: fx.rate } : {}),

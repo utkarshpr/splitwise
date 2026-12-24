@@ -21,12 +21,12 @@ const db: Record<string, Row[]> = {
     { group_id: 'g1', user_id: 'u-priya', role: 'member' }, { group_id: 'g1', user_id: 'u-amit', role: 'member' },
     { group_id: 'g2', user_id: ME, role: 'member' }, { group_id: 'g2', user_id: 'u-rahul', role: 'admin' },
   ],
-  expenses: [], expense_splits: [], settlements: [], comments: [], reactions: [], activity: [],
+  splitit_expenses: [], expense_splits: [], settlements: [], comments: [], reactions: [], activity: [],
 }
 const all = ['u-me', 'u-rahul', 'u-priya', 'u-amit']
 const add = (desc: string, amount: number, paid: string, cat: string, ago: number, who = all, extra: Row = {}) => {
   const id = uid()
-  db.expenses.push({ id, group_id: 'g1', description: desc, amount, paid_by: paid, category: cat, expense_date: day(ago), notes: null, receipt_path: null, recurring: null, next_due: null, created_by: paid, items: null, original_amount: null, original_currency: null, fx_rate: null, updated_at: null, created_at: ts(ago), ...extra })
+  db.splitit_expenses.push({ id, group_id: 'g1', description: desc, amount, paid_by: paid, category: cat, expense_date: day(ago), notes: null, receipt_path: null, recurring: null, next_due: null, created_by: paid, items: null, original_amount: null, original_currency: null, fx_rate: null, updated_at: null, created_at: ts(ago), ...extra })
   const each = Math.round((amount / who.length) * 100) / 100
   who.forEach((u) => db.expense_splits.push({ expense_id: id, user_id: u, amount: each }))
   db.activity.push({ id: uid(), group_id: 'g1', actor: paid, action: 'expense_added', summary: desc, meta: { amount }, created_at: ts(ago) })

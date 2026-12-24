@@ -53,9 +53,11 @@ export default function Settings() {
     for (const g of groups) {
       const [m, e, s] = await Promise.all([
         supabase.from('group_members').select('role, profiles(id,name)').eq('group_id', g.id),
-        supabase.from('expenses').select('*, expense_splits(*)').eq('group_id', g.id),
+        supabase.from('splitit_expenses').select('*, expense_splits(*)').eq('group_id', g.id),
         supabase.from('settlements').select('*').eq('group_id', g.id),
       ])
+      const failed = m.error ?? e.error ?? s.error
+      if (failed) { setBusy(''); return toast(`Backup failed: ${failed.message}`) }
       out.push({ group: g, members: m.data, expenses: e.data, settlements: s.data })
     }
     const a = document.createElement('a')
@@ -81,7 +83,7 @@ export default function Settings() {
       const id = (p: string) => byName[p.toLowerCase()]
       let n = 0
       for (const ex of expenses) {
-        const { data, error } = await supabase.from('expenses').insert({
+        const { data, error } = await supabase.from('splitit_expenses').insert({
           group_id: importGroup, description: ex.description, amount: ex.amount, paid_by: id(ex.payer),
           category: ['food', 'groceries', 'rent', 'travel', 'fuel', 'shopping', 'entertainment', 'bills', 'health'].includes(ex.category) ? ex.category : 'general',
           expense_date: ex.date || undefined,

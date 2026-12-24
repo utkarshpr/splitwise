@@ -7,7 +7,7 @@ import { fmt, netBalances, simplify, upiLink } from '../lib/money'
 import { describe } from '../lib/activity'
 import ExpenseSheet from '../components/ExpenseSheet'
 import { animate, motion, useDragControls, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
-import { AnimatedNumber, Avatar, CatIcon, Ico, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
+import { AnimatedNumber, Avatar, CatIcon, Ico, LoadError, NavBar, Skeleton, ThemeToggle, burst, haptic, spring, toast } from '../components/ui'
 import type { Activity, Expense, Group, Member, Settlement } from '../lib/types'
 
 type Tab = 'expenses' | 'balances' | 'insights' | 'members'
@@ -28,6 +28,7 @@ export default function GroupPage() {
   const [view, setView] = useState<'list' | 'activity'>('list')
   const [activity, setActivity] = useState<Activity[]>([])
   const [ghostName, setGhostName] = useState('')
+  const [loadErr, setLoadErr] = useState('')
   const { scrollY } = useScroll()
   const heroY = useTransform(scrollY, [0, 240], [0, -34])
   const heroO = useTransform(scrollY, [0, 230], [1, 0.2])
@@ -46,11 +47,15 @@ export default function GroupPage() {
     const [g, m, e, s, ac] = await Promise.all([
       supabase.from('groups').select('*').eq('id', id).single(),
       supabase.from('group_members').select('*, profiles(id,name,upi_id,is_ghost)').eq('group_id', id),
-      supabase.from('expenses').select('*, expense_splits(*)').eq('group_id', id).order('expense_date', { ascending: false }).order('created_at', { ascending: false }),
+      supabase.from('splitit_expenses').select('*, expense_splits(*)').eq('group_id', id).order('expense_date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('settlements').select('*').eq('group_id', id).order('created_at', { ascending: false }),
       supabase.from('activity').select('*').eq('group_id', id).order('created_at', { ascending: false }).limit(60),
     ])
-    if (g.error) return nav('/', { replace: true })
+    // PGRST116 = no such group (or no access). Anything else must not look like an empty, settled group.
+    if (g.error?.code === 'PGRST116') return nav('/', { replace: true })
+    const failed = g.error ?? m.error ?? e.error ?? s.error
+    if (failed) return setLoadErr(failed.message)
+    setLoadErr('')
     setGroup(g.data); setMembers((m.data ?? []) as Member[]); setExpenses((e.data ?? []) as Expense[]); setSettlements(s.data ?? []); setActivity((ac.data ?? []) as Activity[])
   }, [id, nav])
 
@@ -58,7 +63,7 @@ export default function GroupPage() {
     localStorage.setItem('lastGroup', id!)
     supabase.rpc('run_recurring', { gid: id }).then(() => load())
     const ch = supabase.channel(`group-${id}`)
-    for (const table of ['expenses', 'expense_splits', 'settlements', 'group_members', 'activity'])
+    for (const table of ['splitit_expenses', 'expense_splits', 'settlements', 'group_members', 'activity'])
       ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => load())
     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `group_id=eq.${id}` }, (p) => {
       const a = p.new as Activity
@@ -125,7 +130,7 @@ export default function GroupPage() {
 
   const delExpense = async (eid: string) => {
     if (!confirm('Delete this expense?')) return
-    await supabase.from('expenses').delete().eq('id', eid); load()
+    await supabase.from('splitit_expenses').delete().eq('id', eid); load()
   }
 
   const viewReceipt = async (path: string) => {
@@ -133,6 +138,7 @@ export default function GroupPage() {
     if (data) window.open(data.signedUrl, '_blank')
   }
 
+  if (loadErr) return <LoadError message={loadErr} retry={load} />
   if (!group) return (
     <div className="mx-auto max-w-lg space-y-4 p-3">
       <Skeleton className="h-52 !rounded-[2rem]" /><Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" />
