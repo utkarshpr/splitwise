@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import type { Profile } from './types'
+import { forgetOnUserChange, storedSession } from './offline'
 
 type Ctx = { session: Session | null; profile: Profile | null; loading: boolean; refreshProfile: () => Promise<void> }
 const AuthCtx = createContext<Ctx>({ session: null, profile: null, loading: true, refreshProfile: async () => {} })
@@ -19,11 +20,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    // Offline, an expired sign-in cannot be refreshed: carry on with the one stored here.
+    const orStored = (s: Session | null) => s ?? (navigator.onLine ? null : (storedSession() as Session | null))
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      loadProfile(data.session?.user.id).finally(() => setLoading(false))
+      const s = orStored(data.session)
+      setSession(s)
+      loadProfile(s?.user.id).finally(() => setLoading(false))
     })
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      const s = event === 'SIGNED_OUT' ? null : orStored(next)
+      if (s || event === 'SIGNED_OUT') forgetOnUserChange(s?.user.id ?? null)
       setSession(s)
       loadProfile(s?.user.id)
     })

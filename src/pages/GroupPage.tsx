@@ -168,6 +168,13 @@ export default function GroupPage() {
     if (uid === me) nav('/'); else load()
   }
 
+  const archived = Boolean(members.find((m) => m.user_id === me)?.archived)
+  const toggleArchive = async () => {
+    const { error } = await supabase.rpc('set_archived', { gid: id, hide: !archived })
+    if (error) return toast(error.message)
+    toast(archived ? 'Back on your home screen' : 'Archived'); load()
+  }
+
   const delExpense = async (eid: string) => {
     if (!confirm('Delete this expense?')) return
     const { data, error } = await supabase.from('splitit_expenses').delete().eq('id', eid).select('id')
@@ -271,7 +278,7 @@ export default function GroupPage() {
                 <div className="card divide-y divide-slate-100 !p-1">
                   {list.map((e, ei) => {
                     const mine = e.expense_splits.find((s) => s.user_id === me)?.amount ?? 0
-                    const lent = e.paid_by === me ? e.amount - mine : 0
+                    const delta = (e.paid_by === me ? e.amount : 0) - mine
                     return (
                       <SwipeRow key={e.id} delay={Math.min(ei, 8) * 0.05} onOpen={() => setOpenId(e.id)} canEdit={e.created_by === me || !!isAdmin} editTo={`/g/${id}/edit/${e.id}`} onDelete={() => delExpense(e.id)}>
                         <div className="flex items-center gap-3">
@@ -281,14 +288,14 @@ export default function GroupPage() {
                               {e.description}
                               {e.recurring && <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-600">{e.recurring}</span>}
                             </div>
-                            <div className="truncate text-xs text-slate-500">{names[e.paid_by]} paid {fmt(e.amount, cur)}</div>
+                            <div className="truncate text-xs text-slate-500">{names[e.paid_by]} {e.amount < 0 ? 'received' : 'paid'} {fmt(Math.abs(e.amount), cur)}</div>
                           </div>
                           <div className="text-right">
-                            {e.paid_by === me ? (
-                              <><div className="text-[11px] font-medium text-emerald-600">you lent</div><div className="font-bold text-emerald-600">{fmt(lent, cur)}</div></>
-                            ) : mine > 0 ? (
-                              <><div className="text-[11px] font-medium text-rose-500">you owe</div><div className="font-bold text-rose-500">{fmt(mine, cur)}</div></>
-                            ) : <div className="text-xs text-slate-400">not involved</div>}
+                            {e.paid_by !== me && !mine ? <div className="text-xs text-slate-400">not involved</div> : delta >= 0 ? (
+                              <><div className="text-[11px] font-medium text-emerald-600">{e.amount < 0 ? 'you get' : 'you lent'}</div><div className="font-bold text-emerald-600">{fmt(delta, cur)}</div></>
+                            ) : (
+                              <><div className="text-[11px] font-medium text-rose-500">you owe</div><div className="font-bold text-rose-500">{fmt(-delta, cur)}</div></>
+                            )}
                           </div>
                         </div>
                         {e.notes && <p className="mt-1 truncate pl-14 text-xs text-slate-500">{e.notes}</p>}
@@ -404,6 +411,7 @@ export default function GroupPage() {
               ))}
             </div>
             {isAdmin && members.length > 1 && <DefaultSplit group={group} members={members} names={names} reload={load} />}
+            <button className="btn-ghost w-full" onClick={toggleArchive}>{archived ? 'Unarchive group' : 'Archive group (hide from my home)'}</button>
             <form onSubmit={addGhost} className="card flex gap-2 !p-2">
               <input className="input !bg-transparent !ring-0" placeholder="Add a friend by name (no login needed)" value={ghostName} onChange={(e) => setGhostName(e.target.value)} />
               <button className="btn !px-4">Add</button>
@@ -502,7 +510,7 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
   const byCat = useMemo(() => {
     const m: Record<string, number> = {}
     expenses.forEach((e) => { m[e.category] = (m[e.category] ?? 0) + e.amount })
-    return Object.entries(m).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
+    return Object.entries(m).filter(([, v]) => v > 0).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
   }, [expenses])
   const byMonth = useMemo(() => {
     const m: Record<string, number> = {}
@@ -527,8 +535,8 @@ function Insights({ expenses, names, cur, group, isAdmin, reload }: { expenses: 
   )
   return (
     <>
-      {expenses.length > 0 && <button className="btn w-full" onClick={() => setRecap(true)}>▶ Play monthly recap</button>}
-      {recap && <Recap expenses={expenses} names={names} cur={cur} onClose={() => setRecap(false)} />}
+      {expenses.some((e) => e.amount > 0) && <button className="btn w-full" onClick={() => setRecap(true)}>▶ Play monthly recap</button>}
+      {recap && <Recap expenses={expenses.filter((e) => e.amount > 0)} names={names} cur={cur} onClose={() => setRecap(false)} />}
       <div className="card rise">
         <div className="flex items-center gap-4">
           {budget > 0 ? (

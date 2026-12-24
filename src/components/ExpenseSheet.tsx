@@ -92,7 +92,7 @@ export default function ExpenseSheet({ expense, names, cur, me, isAdmin, onClose
                 Originally {expense.original_amount} {expense.original_currency} @ {Number(expense.fx_rate).toFixed(4)}
               </p>
             )}
-            <p className="mt-3 text-sm text-slate-500"><b className="text-[var(--fg)]">{names[expense.paid_by]}</b> paid {fmt(expense.amount, cur)}</p>
+            <p className="mt-3 text-sm text-slate-500"><b className="text-[var(--fg)]">{names[expense.paid_by]}</b> {expense.amount < 0 ? 'received' : 'paid'} {fmt(Math.abs(expense.amount), cur)}</p>
 
             <div className="mt-3 divide-y divide-slate-100 rounded-2xl bg-slate-50">
               {expense.expense_splits.map((s) => (

@@ -16,7 +16,7 @@ export function statement({ group, cur, expenses, settlements, names, plan }: In
     `${group}: ${title}`,
     `Spent: ${fmt(list.reduce((s, e) => s + e.amount, 0), cur)}`,
     '',
-    ...list.map((e) => `${day(e.expense_date)}  ${e.description}  ${fmt(e.amount, cur)} (${name(e.paid_by)} paid)`),
+    ...list.map((e) => `${day(e.expense_date)}  ${e.description}  ${fmt(Math.abs(e.amount), cur)} (${name(e.paid_by)} ${e.amount < 0 ? 'received' : 'paid'})`),
     ...(paid.length ? ['', 'Payments:', ...paid.map((s) => `${day(s.settled_on)}  ${name(s.from_user)} paid ${name(s.to_user)} ${fmt(s.amount, cur)}`)] : []),
     '',
     'Still to pay (all time):',

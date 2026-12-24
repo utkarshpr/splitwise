@@ -23,6 +23,8 @@ export default function Groups() {
   const [err, setErr] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [loadErr, setLoadErr] = useState('')
+  const [hidden, setHidden] = useState<string[]>([])
+  const [showHidden, setShowHidden] = useState(false)
 
   const load = async () => {
     const [g, e, s] = await Promise.all([
@@ -33,6 +35,7 @@ export default function Groups() {
     const failed = g.error ?? e.error ?? s.error
     if (failed) return setLoadErr(failed.message)
     setLoadErr('')
+    supabase.from('group_members').select('*').eq('user_id', me).then(({ data }) => setHidden((data ?? []).filter((m) => m.archived).map((m) => m.group_id)))
     setGroups(g.data ?? []); setPays((e.data ?? []) as Pay[]); setSets((s.data ?? []) as Set[]); setLoaded(true)
   }
   useEffect(() => {
@@ -127,10 +130,13 @@ export default function Groups() {
       </form>
       {err && <p className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{err}</p>}
 
-      <h2 className="mb-3 px-1 text-[22px] font-semibold">Your groups</h2>
+      <div className="mb-3 flex items-center justify-between px-1">
+        <h2 className="text-[22px] font-semibold">Your groups</h2>
+        <Link to="/friends" className="btn-ghost !px-4 !py-1.5 text-sm">Friends</Link>
+      </div>
       <div className="space-y-3">
         {!loaded && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[88px]" />)}
-        {groups.map((g, i) => {
+        {groups.filter((g) => showHidden || !hidden.includes(g.id)).map((g, i) => {
           const n = nets[g.id] ?? 0
           return (
             <motion.div key={g.id} initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -156,6 +162,7 @@ export default function Groups() {
             </motion.div>
           )
         })}
+        {hidden.length > 0 && <button className="w-full py-2 text-sm text-slate-500" onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Hide archived' : `Show archived (${hidden.length})`}</button>}
         {loaded && !groups.length && (
           <div className="card py-12 text-center">
             <div className="text-4xl">🧾</div>

@@ -9,6 +9,8 @@ import { SettleHost } from './components/SettleMoment'
 import Login from './pages/Login'
 import Join from './pages/Join'
 import Reset from './pages/Reset'
+import Friends from './pages/Friends'
+import OfflineBar from './components/OfflineBar'
 import Groups from './pages/Groups'
 import GroupPage from './pages/GroupPage'
 import AddExpense from './pages/AddExpense'
@@ -27,7 +29,7 @@ function RequireAuth({ children }: { children: ReactElement }) {
 const Page = ({ children }: { children: ReactElement }) => children
 
 /** Depth in the navigation stack: deeper = push (slide in from right), shallower = pop. */
-const depthOf = (p: string) => (p === '/' || p.startsWith('/login') || p.startsWith('/join') ? 0 : p.startsWith('/settings') ? 1 : /^\/g\/[^/]+$/.test(p) ? 1 : 2)
+const depthOf = (p: string) => (p === '/' || p.startsWith('/login') || p.startsWith('/join') ? 0 : p.startsWith('/settings') || p === '/friends' ? 1 : /^\/g\/[^/]+$/.test(p) ? 1 : 2)
 
 const pageV = {
   enter: (d: number) => ({ x: d > 0 ? '100%' : '-28%', opacity: d > 0 ? 1 : 0.7, zIndex: d > 0 ? 2 : 1 }),
@@ -75,6 +77,7 @@ export default function App() {
       <ToastHost />
       <CelebrateHost />
       <SettleHost />
+      <OfflineBar />
       {locked && session && <LockScreen onUnlock={() => setLocked(false)} />}
       <div className="overflow-x-clip">
       <AnimatePresence mode="popLayout" custom={dirRef.current} initial={false}>
@@ -82,6 +85,7 @@ export default function App() {
           className="relative min-h-screen bg-[var(--app-bg)] shadow-[-12px_0_32px_rgba(0,0,0,.06)]">
         <Routes location={location}>
           <Route path="/login" element={<Page><Login /></Page>} />
+          <Route path="/friends" element={<RequireAuth><Page><Friends /></Page></RequireAuth>} />
           <Route path="/reset" element={<Page><Reset /></Page>} />
           <Route path="/join/:code" element={<Page><Join /></Page>} />
           <Route path="/" element={<RequireAuth><Page><Groups /></Page></RequireAuth>} />

@@ -1,6 +1,6 @@
 export type Profile = { id: string; name: string; upi_id?: string | null; is_ghost?: boolean }
 export type Group = { id: string; name: string; currency: string; created_by: string; invite_code: string; budget_monthly: number | null; default_split?: Record<string, number> | null }
-export type Member = { group_id: string; user_id: string; role: 'admin' | 'member'; profiles: Profile }
+export type Member = { group_id: string; user_id: string; role: 'admin' | 'member'; archived?: boolean; profiles: Profile }
 export type Split = { expense_id: string; user_id: string; amount: number }
 export type Item = { name: string; price: number; who: string[] }
 export type Expense = {

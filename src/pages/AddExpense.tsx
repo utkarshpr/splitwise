@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { supabase } from '../lib/supabase'
@@ -44,6 +44,10 @@ export default function AddExpense() {
   const [notes, setNotes] = useState('')
   const [recurring, setRecurring] = useState<'' | 'weekly' | 'monthly'>('')
   const [file, setFile] = useState<File | null>(null)
+  const [received, setReceived] = useState(false) // money coming in: saved as a negative expense
+  const [payers, setPayers] = useState<Record<string, string>>({})
+  const [wasRecurring, setWasRecurring] = useState<'' | 'weekly' | 'monthly'>('')
+  const partIds = useRef<Record<string, string>>({}) // same ids on retry, so parts are not added twice
   const [quick, setQuick] = useState('')
   const [ocrBusy, setOcrBusy] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -64,7 +68,8 @@ export default function AddExpense() {
         const { data } = await supabase.from('splitit_expenses').select('*, expense_splits(*)').eq('id', eid).single()
         const e = data as Expense | null
         if (!e) return nav(`/g/${id}`, { replace: true })
-        setDesc(e.description); setAmount(String(e.amount)); setCategory(e.category); setDate(e.expense_date)
+        setDesc(e.description); setAmount(String(Math.abs(e.amount))); setCategory(e.category); setDate(e.expense_date)
+        setReceived(e.amount < 0); setRecurring(e.recurring ?? ''); setWasRecurring(e.recurring ?? '')
         setPaidBy(e.paid_by); setNotes(e.notes ?? '')
         const chosen = Object.fromEntries(ms.map((x) => [x.user_id, e.expense_splits.some((s) => s.user_id === x.user_id)]))
         setSel(chosen)
@@ -73,10 +78,10 @@ export default function AddExpense() {
           setItems(e.items.map((i) => ({ name: i.name, price: String(i.price), who: i.who })))
           setExtra(String(Math.max(0, +(e.amount - e.items.reduce((s, i) => s + i.price, 0)).toFixed(2)) || ''))
         } else {
-          const amts = e.expense_splits.map((s) => s.amount)
+          const amts = e.expense_splits.map((s) => Math.abs(s.amount))
           const equalish = Math.max(...amts) - Math.min(...amts) <= 0.011
           if (equalish) setMode('equal')
-          else { setMode('exact'); setVals(Object.fromEntries(e.expense_splits.map((s) => [s.user_id, String(s.amount)]))) }
+          else { setMode('exact'); setVals(Object.fromEntries(e.expense_splits.map((s) => [s.user_id, String(Math.abs(s.amount))]))) }
         }
       } else {
         // The group's default split wins over the remembered one.
@@ -164,6 +169,7 @@ export default function AddExpense() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErr('')
+    if (paidBy === '*' && editing) return setErr('Pick who paid')
     if (!chosen.length) return setErr('Pick at least one person to split with')
     if (total <= 0) return setErr('Enter an amount')
     const sum = Object.values(preview).reduce((s, v) => s + v, 0)
@@ -174,6 +180,10 @@ export default function AddExpense() {
       if (items.some((i) => !(parseFloat(i.price) > 0) || !i.who.some((u) => sel[u]))) return setErr('Every item needs a price and at least one person')
     }
 
+    const multi = paidBy === '*'
+    const paid = Object.fromEntries(members.map((m) => [m.user_id, parseFloat(payers[m.user_id]) || 0]).filter(([, v]) => (v as number) > 0)) as Record<string, number>
+    if (multi && Math.abs(Object.values(paid).reduce((s, v) => s + v, 0) - total) > 0.01) return setErr(`What each person paid must add up to ${total.toFixed(2)}`)
+
     setBusy(true)
     try {
       let finalTotal = total
@@ -183,34 +193,50 @@ export default function AddExpense() {
         finalTotal = c.value; fx = { rate: c.rate }
       }
       const weights = Object.fromEntries(Object.entries(preview).filter(([, v]) => v > 0))
-      const finalSplits = distribute(finalTotal, weights)
-      const splits = Object.entries(finalSplits).map(([user_id, amount]) => ({ user_id, amount }))
-      const itemsJson: Item[] | null = mode === 'items' ? items.map((i) => ({ name: i.name, price: parseFloat(i.price), who: i.who.filter((u) => sel[u]) })) : null
+      const sign = received ? -1 : 1
+      const share = (amount: number) => Object.entries(distribute(amount, weights)).map(([user_id, v]) => ({ user_id, amount: sign * v }))
+      const itemsJson: Item[] | null = mode === 'items' && !multi ? items.map((i) => ({ name: i.name, price: parseFloat(i.price), who: i.who.filter((u) => sel[u]) })) : null
+      const original = fx ? { original_amount: sign * total, original_currency: currency, fx_rate: fx.rate } : {}
+      const upload = async () => {
+        if (!file || !navigator.onLine) return null
+        const path = `${id}/${crypto.randomUUID()}.${file.name.split('.').pop() || 'jpg'}`
+        const up = await supabase.storage.from('receipts').upload(path, file)
+        return up.error ? null : path
+      }
+      const nextAfter = (from: string, every: string) => new Date(new Date(from).getTime() + (every === 'weekly' ? 7 : 30) * 864e5).toISOString().slice(0, 10)
 
       if (editing) {
         await writeExpense(eid!, {
-          description: desc.trim(), amount: finalTotal, paid_by: paidBy, category, expense_date: date, notes: notes || null,
-          items: itemsJson, updated_at: new Date().toISOString(), updated_by: me,
-          ...(fx ? { original_amount: total, original_currency: currency, fx_rate: fx.rate } : {}),
-        }, splits)
+          description: desc.trim(), amount: sign * finalTotal, paid_by: paidBy, category, expense_date: date, notes: notes || null,
+          items: itemsJson, updated_at: new Date().toISOString(), updated_by: me, ...original,
+        }, share(finalTotal))
+        const extra: Record<string, unknown> = {}
+        // Counted from today at the earliest, so switching repeat on does not create a backlog.
+        if (recurring !== wasRecurring) Object.assign(extra, { recurring: recurring || null, next_due: recurring ? nextAfter(date > localDate() ? date : localDate(), recurring) : null })
+        const receipt = await upload()
+        if (receipt) extra.receipt_path = receipt
+        if (Object.keys(extra).length) {
+          const { error } = await supabase.from('splitit_expenses').update(extra).eq('id', eid)
+          if (error) throw error
+        }
         toast('Expense updated ✏️')
         nav(`/g/${id}`, { replace: true })
         return
       }
 
-      let receipt_path: string | null = null
-      if (file && navigator.onLine) {
-        const path = `${id}/${crypto.randomUUID()}.${file.name.split('.').pop() || 'jpg'}`
-        const up = await supabase.storage.from('receipts').upload(path, file)
-        if (!up.error) receipt_path = path
+      const receipt_path = await upload()
+      const next = recurring ? nextAfter(date, recurring) : null
+      // One saved expense per payer, each split the same way.
+      const parts = Object.entries(multi ? distribute(finalTotal, paid) : { [paidBy]: finalTotal })
+      let queued = false
+      for (const [n, [payer, amount]] of parts.entries()) {
+        queued = await saveExpense({
+          id: (partIds.current[payer] ??= crypto.randomUUID()),
+          group_id: id!, description: multi ? `${desc.trim()} (${n + 1}/${parts.length})` : desc.trim(), amount: sign * amount, paid_by: payer, category, expense_date: date,
+          notes: notes || null, receipt_path: n ? null : receipt_path, recurring: recurring || null, next_due: next, splits: share(amount),
+          items: itemsJson, ...(multi ? {} : original),
+        })
       }
-      const next = recurring ? new Date(new Date(date).getTime() + (recurring === 'weekly' ? 7 : 30) * 864e5).toISOString().slice(0, 10) : null
-      const queued = await saveExpense({
-        group_id: id!, description: desc.trim(), amount: finalTotal, paid_by: paidBy, category, expense_date: date,
-        notes: notes || null, receipt_path, recurring: recurring || null, next_due: next, splits,
-        items: itemsJson,
-        ...(fx ? { original_amount: total, original_currency: currency, fx_rate: fx.rate } : {}),
-      })
       localStorage.setItem(`defaults:${id}`, JSON.stringify({ mode, sel: chosen.map((m) => m.user_id) }))
       if (queued) toast('Offline — saved on this device, will sync later')
       else { burst('Saved'); await new Promise((r) => setTimeout(r, 750)) }
@@ -252,6 +278,9 @@ export default function AddExpense() {
             )}
             {!editing && <select className="rounded-xl bg-slate-100 px-2 py-1 text-sm font-semibold outline-none" value={currency} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>}
           </div>
+          <label className="mt-3 flex items-center justify-center gap-2 text-sm text-slate-500">
+            <input type="checkbox" checked={received} onChange={(e) => setReceived(e.target.checked)} /> Money received (refund or deposit back)
+          </label>
           {currency !== gcur && <p className="mt-2 text-xs text-slate-500">Converted to {gcur} at today's rate when saved.</p>}
           <input className="mx-auto mt-4 block w-full max-w-xs border-b border-slate-200 bg-transparent pb-2 text-center text-lg font-medium outline-none placeholder:text-slate-400 focus:border-emerald-500" placeholder="What was it for?" value={desc} onChange={(e) => setDesc(e.target.value)} required />
         </div>
@@ -268,13 +297,25 @@ export default function AddExpense() {
         </div>
 
         <div className="card rise grid grid-cols-2 gap-3">
-          <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Paid by
-            <select className="input mt-1 !text-[var(--fg)] normal-case tracking-normal" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m)}</option>)}</select>
+          <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">{received ? 'Received by' : 'Paid by'}
+            <select className="input mt-1 !text-[var(--fg)] normal-case tracking-normal" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m)}</option>)}{!editing && members.length > 1 && <option value="*">More than one</option>}</select>
           </label>
           <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Date
             <input className="input mt-1 !text-[var(--fg)]" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
+
+        {paidBy === '*' && (
+          <div className="card space-y-2">
+            <p className="text-sm text-slate-500">How much did each person {received ? 'receive' : 'pay'}? It is saved as one entry per person.</p>
+            {members.map((m) => (
+              <label key={m.user_id} className="flex items-center gap-3 text-sm">
+                <span className="flex-1">{nameOf(m)}</span>
+                <input className="input !w-28 !py-2 text-right" type="number" step="0.01" min="0" inputMode="decimal" placeholder="0" value={payers[m.user_id] ?? ''} onChange={(e) => setPayers({ ...payers, [m.user_id]: e.target.value })} />
+              </label>
+            ))}
+          </div>
+        )}
 
         <div className="card rise space-y-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Split</p>
@@ -337,11 +378,9 @@ export default function AddExpense() {
         </div>
 
         <details className="card rise group">
-          <summary className="cursor-pointer list-none font-semibold text-slate-700">More options <span className="text-slate-400">· notes{editing ? '' : ', repeat, receipt'}</span></summary>
+          <summary className="cursor-pointer list-none font-semibold text-slate-700">More options <span className="text-slate-400">· notes, repeat, receipt</span></summary>
           <div className="mt-3 space-y-3">
             <textarea className="input" rows={2} placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            {!editing && (
-              <>
                 <select className="input" value={recurring} onChange={(e) => setRecurring(e.target.value as '' | 'weekly' | 'monthly')}>
                   <option value="">Does not repeat</option><option value="weekly">Repeats weekly</option><option value="monthly">Repeats monthly</option>
                 </select>
@@ -351,8 +390,6 @@ export default function AddExpense() {
                   <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
                 </label>
                 {ocrBusy && <p className="text-xs text-slate-500">Reading receipt…</p>}
-              </>
-            )}
           </div>
         </details>
 
